@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>StreamSnap / 流闪 · 当前页媒体</title>
+<link rel="stylesheet" href="style.css">
+<body class="popup">
+<header>
+  <img src="128.png" width="34" alt=""><strong>StreamSnap <small>/ 流闪</small></strong>
+  <span class="spacer"></span>
+  <button id="pageQuality" class="link">网页画质 ▾</button>
+  <button id="refreshPage" class="link" title="刷新当前网页，重新捕获媒体" data-icon="refresh">刷新</button>
+  <button id="pause" class="live"><i></i><span>监听中</span></button>
+  <button class="square" id="clear" title="清空当前列表" aria-label="清空当前列表" data-icon="trash"></button>
+</header>
+<main>
+  <section id="pageMenu" hidden>
+    <p id="pageMessage" role="status"></p><div id="pageOptions"></div>
+  </section>
+  <div class="heading"><h1>当前页媒体 <b id="count">0</b></h1><span class="spacer"></span><button id="local" class="link">本地合并</button><button id="manual" class="link" data-icon="plus">粘贴清单</button></div>
+  <nav>
+    <button data-kind="all" class="active">全部</button>
+    <button data-kind="hls">M3U8 / MPD</button>
+    <button data-kind="video">视频</button>
+    <button data-kind="audio">音频</button>
+    <span class="spacer"></span>
+    <button class="square" id="toggle" data-icon="search" aria-label="搜索" title="搜索"></button>
+  </nav>
+  <input id="search" type="search" placeholder="搜索文件名或域名" hidden>
+  <p id="siteHint" hidden></p>
+  <div id="youtube" hidden>
+    <button id="ytLocate" class="link">定位下载按钮</button>
+    <button id="ytStudio" class="link">我的作品 · Studio</button>
+    <button id="ytOffline" class="link">离线库</button>
+  </div>
+  <section id="viewer" hidden aria-label="媒体预览">
+    <div id="screen"></div>
+    <div class="pair" hidden>
+      <span class="pairState" role="status"></span><select aria-label="预览音轨"></select>
+      <span class="spacer"></span><button class="link" type="button">静音</button>
+      <input type="range" min="0" max="1" step="0.05" value="1" aria-label="音轨音量">
+    </div>
+    <div class="viewerBar">
+      <div class="meta"><h3 id="now"></h3><p id="info" role="status"></p></div>
+      <select class="quality" hidden aria-label="预览画质" title="预览画质"></select>
+      <button id="join" class="primary" hidden disabled data-icon="download"><span>合并下载</span></button>
+      <button id="expand" class="link" data-icon="expand" title="在独立标签页打开">大窗</button>
+      <button id="close" class="square" data-icon="close" title="关闭预览" aria-label="关闭预览"></button>
+    </div>
+  </section>
+  <section id="list"></section>
+  <div id="empty">
+    <div class="wave" aria-hidden="true"><img src="128.png" width="54" alt=""></div>
+    <h2></h2><p></p>
+  </div>
+</main>
+<footer><span id="host"></span><span class="spacer"></span><button id="record" aria-controls="capture"><i></i><span>录制标签页</span></button><button id="downloads" data-icon="folder">下载记录</button></footer>
+<dialog id="capture">
+  <div class="heading"><h2>录制当前标签页</h2><button class="square" id="dismissCapture" aria-label="关闭录制面板" data-icon="close"></button></div>
+  <p id="captureInfo" role="status"></p>
+  <div id="captureOptions">
+    <label><input type="checkbox" id="finishAtEnd" checked> 视频结束时自动保存</label>
+    <p>仅限有权录制的未受保护内容。会录下整个标签页的画面和声音，包括广告、评论和通知。不会录制麦克风或其他标签页。</p>
+  </div>
+  <div class="actions"><button id="visitRecord" hidden>查看下载</button><button id="captureAction" class="primary">开始录制</button></div>
+</dialog>
+<template id="resource">
+  <article>
+    <div class="type"></div>
+    <div class="meta"><h3></h3><p></p></div>
+    <button class="square copy" title="复制链接" aria-label="复制链接" data-icon="copy"></button>
+    <button class="preview" title="在弹窗中播放" aria-label="预览" data-icon="play" aria-controls="viewer">预览</button>
+    <button class="primary save"></button>
+  </article>
+</template>
+<div role="status" id="toast" hidden></div>
+<script src="vendor/hls/hls.min.js"></script>
+<script type="module" src="popup.js"></script>
+</body></html>

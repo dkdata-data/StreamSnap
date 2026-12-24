@@ -1,0 +1,239 @@
+import {probe,combine,compatible,choose,workId} from './tracks.js'
+import {filename,bytes,httpURL} from './media.js'
+const $=s=>document.querySelector(s)
+const key='merge:'+location.hash.slice(1)
+const task=(await chrome.storage.session.get(key))[key] || JSON.parse(sessionStorage.getItem(key)||'{}')
+if(task.item || task.sourceId!=null) {
+  sessionStorage.setItem(key,JSON.stringify(task))
+  await chrome.storage.session.remove(key)
+}
+const {item,sourceId,title}=task
+let picture,sound,job,reading=false,downloadId,objectURL
+const rows=[]
+const audio=$('audio')
+const progress=$('progress')
+const local=!item
+const auto=!!item && !sessionStorage.getItem(key+'-opened')
+sessionStorage.setItem(key+'-opened','1')
+
+function say(text,error=false) {
+  $('#status').textContent=text
+  $('#status').classList.toggle('error',error)
+}
+function friendly(e) {
+  if(e.name==='AbortError') return '操作已取消。'
+  if(e.name==='QuotaExceededError') return '临时空间不足，请清理磁盘空间，再点击「合并并保存」直接写盘。'
+  if(/[\u4e00-\u9fff]/.test(e.message) && !/https?:/i.test(e.message)) return e.message
+  return '无法读取或合并媒体。请确认地址有效，或选择本地完整的未加密文件。'
+}
+function lock(active) {
+  reading=active
+  for(const el of document.querySelectorAll('select,input,button:not(#stop)')) el.disabled=active
+  $('#start').disabled=active || !picture || !sound || !compatible(picture.duration,sound.duration)
+  $('#stop').hidden=!active
+  if(!active) progress.hidden=true
+}
+function clearAudio() {
+  audio.pause()
+  audio.removeAttribute('src')
+  audio.load()
+  audio.hidden=true
+  if(objectURL) URL.revokeObjectURL(objectURL)
+  objectURL=null
+}
+function trackInfo(row,kind) {
+  const t=row[kind]
+  return [t.details,t.codec.toUpperCase(),t.duration.toFixed(2)+' 秒',row.item.file?'本机文件':row.item.host].join(' · ')
+}
+function show() {
+  clearAudio()
+  for(const [id,kind,selected] of [['picture','video',picture],['sound','audio',sound]]) {
+    const select=$('#'+id)
+    select.replaceChildren(new Option('请选择'+(kind==='audio'?'音频':'视频')+'轨道',''))
+    rows.forEach((r,i)=>{
+      if(r[kind] && (kind==='video'||!r.video||r===picture)) {
+        select.add(new Option(r.item.name+'  ·  '+r.duration.toFixed(2)+' 秒',String(i)))
+      }
+    })
+    select.value=selected?String(rows.indexOf(selected)):''
+    $('#'+id+'Info').textContent=selected?trackInfo(selected,kind):''
+  }
+  if(sound && sound!==picture){
+    audio.hidden=false
+    audio.src=sound.item.file?(objectURL=URL.createObjectURL(sound.item.file)):httpURL(sound.item.url)
+  }
+  $('#folder').hidden=true
+  if(picture && sound) {
+    if(!compatible(picture.duration,sound.duration)) say('音画时长不一致，请选择同一作品的完整轨道。',true)
+    else say(picture===sound?'原文件已有声音，将保留原音画。':'已匹配视频与音频。可先试听确认，再保存 MP4。')
+  } else if(picture) {
+    say(rows.some(r=>r.audio && !r.video)?'请从列表中选择同一作品的音轨，可试听确认。':'未找到音轨。请回原页播放几秒后点「重新匹配」，或选择本地音频。')
+  } else if(sound) say('已找到音频，请选择对应的视频文件。')
+  else say('选择无声视频，再选择配套的音轨。MP4、M4S 和 M4A 均可使用。')
+  lock(false)
+}
+function match(primary) {
+  if(primary.video) {
+    picture=primary
+    sound=primary.audio?primary:choose(primary,rows.filter(r=>r.audio && !r.video))
+  } else {
+    sound=primary
+    picture=choose(primary,rows.filter(r=>r.video && !r.audio))
+  }
+}
+async function scan(startImmediately=false) {
+  if(reading) return
+  const anchor=local?(picture?.item.file?picture.item:sound?.item):item
+  if(!anchor) {show();return}
+  clearAudio()
+  lock(true)
+  job=new AbortController()
+  const {signal}=job
+  let primary, failures=0
+  try {
+    say('正在识别音视频轨道…')
+    const tabKey='tab:'+sourceId
+    // The preview already resolved any ambiguity. Only an explicit rescan
+    // may consider other tracks if that choice has expired.
+    const pinned=startImmediately && task.audioItem
+    const list=pinned?[pinned]:(await chrome.storage.session.get(tabKey))[tabKey]?.items || []
+    const selected=workId(anchor)
+    const candidates=list.filter(r=>!r.partial && r.url!==anchor.url && ['mp4','m4s','m4a','m4v'].includes(r.format)
+      && (!selected || !workId(r) || workId(r)===selected))
+    primary=await probe(anchor,signal)
+    if(pinned && (!primary.video || anchor.partial || !!primary.audio!==(pinned.url===anchor.url)))
+      throw Error('预览轨道已变化，请重新匹配后再保存。')
+    const sorted=candidates.sort((a,b)=>{
+      const rank=r=>(selected && workId(r)===selected?4:0)+(r.kind===(primary.video?'audio':'video')?2:0)+(r.track?1:0)
+      return rank(b)-rank(a)
+    })
+    const found=[primary]
+    if(!primary.video || !primary.audio) {
+      const queue=sorted.slice(0,16)
+      let index=0
+      async function next() {
+        while(index<queue.length){
+          signal.throwIfAborted()
+          const candidate=queue[index++]
+          say('正在匹配同页轨道 · '+index+' / '+queue.length)
+          try {
+            const row=await probe(candidate,signal)
+            if(primary.video ? row.audio && !row.video : row.video && !row.audio) found.push(row)
+          } catch { signal.throwIfAborted();failures++ }
+        }
+      }
+      await Promise.all([next(),next()])
+    }
+    signal.throwIfAborted()
+    rows.splice(0,rows.length,...found)
+    match(primary)
+    if(!$('#name').value) $('#name').value=title || picture?.item.name || '流闪'
+    show()
+    if(pinned && !sound) say('预览音轨不可用或时长不匹配，已停止下载。请重新匹配。',true)
+    else if(failures && (!picture || !sound)) say('部分轨道无法读取，请在原网页重新播放并匹配，或选择本地文件。',true)
+  } catch(e) {
+    show()
+    say(friendly(signal.aborted?signal.reason:e),true)
+    return
+  }
+  if(startImmediately && picture && sound && compatible(picture.duration,sound.duration)) await save(true)
+}
+async function addFile(file,kind) {
+  if(!file || reading) return
+  job=new AbortController()
+  lock(true)
+  try {
+    const row=await probe({file,name:file.name},job.signal)
+    if(!row[kind] || (kind==='audio' && row.video)) throw Error('轨道类型不匹配，请选择完整的'+(kind==='audio'?'纯音频':'视频')+'文件。')
+    rows.push(row)
+    if(kind==='video') {
+      if(!sound || sound.video || !compatible(row.duration,sound.duration)) match(row)
+      else picture=row
+      $('#name').value=filename(file.name,'mp4').slice(0,-4)+' - 有声'
+    } else sound=row
+    show()
+    if(kind==='video' && !sound && local && sourceId!=null) await scan(false)
+  } catch(e){lock(false);say(friendly(e),true)}
+}
+
+async function waitForDownload(id) {
+  return new Promise((resolve,reject)=>{
+    const finish=state=>{
+      if(!['complete','interrupted'].includes(state)) return
+      chrome.downloads.onChanged.removeListener(listener)
+      if(state==='complete') resolve()
+      else reject(Error('下载已中断。可点「合并并保存」重新选择保存位置。'))
+    }
+    const listener=change=>{if(change.id===id) finish(change.state?.current)}
+    chrome.downloads.onChanged.addListener(listener)
+    chrome.downloads.search({id}).then(([d])=>finish(d?.state||'interrupted'),()=>finish('interrupted'))
+  })
+}
+async function save(automatic) {
+  if(!picture || !sound || reading || !compatible(picture.duration,sound.duration)) return
+  const name=filename($('#name').value || '流闪','mp4')
+  job=new AbortController()
+  const signal=job.signal
+  let temp,handle,writer,blobURL
+  const scratch='pair-'+crypto.randomUUID()+'.mp4'
+  lock(true)
+  audio.pause()
+  $('#folder').hidden=true
+  progress.hidden=false
+  progress.value=0
+  say('正在准备合并…')
+  try {
+    if(!automatic && window.showSaveFilePicker) {
+      handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'MP4 视频',accept:{'video/mp4':['.mp4']}}]})
+    } else {
+      temp=await (await navigator.storage.getDirectory()).getDirectoryHandle('streamnest-mux',{create:true})
+      handle=await temp.getFileHandle(scratch,{create:true})
+    }
+    writer=await handle.createWritable()
+    await combine(picture,sound,writer,signal,fraction=>{
+      progress.value=fraction
+      say('正在合并音画 · '+Math.floor(fraction*100)+'%')
+    })
+    signal.throwIfAborted()
+    $('#stop').hidden=true
+    await writer.close()
+    writer=null
+    const file=await handle.getFile()
+    if(temp) {
+      say('已合并，正在保存到浏览器下载目录…')
+      blobURL=URL.createObjectURL(file)
+      downloadId=await chrome.downloads.download({url:blobURL,filename:name,conflictAction:'uniquify'})
+      await waitForDownload(downloadId)
+      $('#folder').hidden=false
+    }
+    say('有声 MP4 已保存 · '+bytes(file.size))
+  } catch(e) {
+    await writer?.abort().catch(()=>{})
+    say(friendly(signal.aborted?signal.reason:e),true)
+  } finally {
+    if(blobURL) URL.revokeObjectURL(blobURL)
+    if(temp) await temp.removeEntry(scratch).catch(()=>{})
+    lock(false)
+  }
+}
+
+$('#picture').onchange=e=>{
+  picture=rows[e.target.value]
+  if(picture) match(picture)
+  else sound=null
+  show()
+}
+$('#sound').onchange=e=>{sound=rows[e.target.value];show()}
+for(const [button,kind] of [['pickVideo','video'],['pickAudio','audio']]) {
+  const input=$('#'+kind+'File')
+  $('#'+button).onclick=()=>input.click()
+  input.onchange=()=>{const file=input.files[0];input.value='';addFile(file,kind)}
+}
+$('#folder').onclick=()=>chrome.downloads.show(downloadId)
+$('#start').onclick=()=>save(false)
+$('#stop').onclick=()=>job?.abort()
+$('#refresh').onclick=()=>scan(false)
+window.onbeforeunload=e=>{if(reading){e.preventDefault();e.returnValue=true}}
+window.addEventListener('pagehide',()=>{job?.abort();clearAudio()})
+$('#hint').textContent=title || '选择本地无声视频和配套音轨，原文件会保留。'
+await scan(auto)

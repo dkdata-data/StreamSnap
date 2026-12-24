@@ -1,0 +1,19 @@
+# Local builds, previous releases and signing material
+/*-Chrome-*/
+/*.zip
+*.crx
+*.pem
+*.key
+*.pfx
+.env
+.env.*
+
+# Generated test media and downloaded development packages
+/tests/fixtures/
+/tests/*.tgz
+/tests/*-version.json
+/tests/mediabunny.d.ts
+node_modules/
+*.log
+Thumbs.db
+.DS_Store

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StreamSnap / 流闪 · 音视频合并</title>
+<link rel="stylesheet" href="style.css">
+<body class="studio merge">
+<header><img src="128.png" width="34" alt=""><strong>StreamSnap <small>/ 流闪</small></strong><span class="divider"></span>音视频合并<span class="spacer"></span><button class="link" id="refresh">重新匹配</button></header>
+<main>
+  <h1>合并为有声 MP4</h1>
+  <p id="hint">自动匹配同一页面的音画轨道，也可以选择本地文件。</p>
+  <div class="track">
+    <div><label for="picture">视频轨道</label><button class="link" id="pickVideo">选择本地视频</button></div>
+    <select id="picture" aria-label="视频轨道"></select>
+    <p id="pictureInfo"></p>
+    <input type="file" hidden id="videoFile" accept=".mp4,.m4s,.m4v">
+  </div>
+  <div class="track">
+    <div><label for="sound">音频轨道</label><button class="link" id="pickAudio">选择本地音频</button></div>
+    <select id="sound" aria-label="音频轨道"></select>
+    <p id="soundInfo"></p>
+    <audio controls hidden preload="metadata" aria-label="试听音轨"></audio>
+    <input type="file" hidden id="audioFile" accept=".m4a,.m4s,.mp4,.mp3">
+  </div>
+  <label>输出文件名<input id="name" maxlength="105"></label>
+  <p id="status" role="status"></p>
+  <progress max="1" hidden></progress>
+  <div class="actions">
+    <button id="stop" hidden>取消</button>
+    <button id="folder" hidden>在文件夹中显示</button>
+    <button id="start" class="primary" disabled>合并并保存</button>
+  </div>
+</main>
+<p class="footnote">合并在浏览器内完成。请保持本页打开，仅处理有权保存的完整、未加密媒体。</p>
+<script type="module" src="merge.js"></script>
+</body></html>

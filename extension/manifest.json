@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "StreamSnap / 流闪",
+  "short_name": "StreamSnap",
+  "description": "发现网页视频、音乐和 M3U8，预览并合并音画，按需录制当前标签页。所有媒体在本机处理。",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "webRequest", "downloads", "activeTab", "scripting", "offscreen", "tabCapture"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {"default_popup": "popup.html", "default_title": "StreamSnap / 流闪 · 当前页媒体"},
+  "icons": {"16": "16.png", "32": "32.png", "48": "48.png", "128": "128.png"}
+}
