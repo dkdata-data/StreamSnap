@@ -1,16 +1,26 @@
-# StreamSnap / 流闪 0.1.0 · 视频与音乐下载
+# StreamSnap / 流闪 0.1.1 · 视频与音乐下载
 
 StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签页列出媒体，独立的下载页负责 M3U8 解析和本地合并。扩展不要求安装 Node.js 或 FFmpeg。
 
 ## 安装
 
-[下载 Chrome 扩展包 0.1.0](https://github.com/dkdata-data/StreamSnap/releases/download/v0.1.0/StreamSnap-Chrome-0.1.0.zip) · [版本记录](https://github.com/dkdata-data/StreamSnap/releases)
+[下载 Chrome 扩展包 0.1.1](https://github.com/dkdata-data/StreamSnap/releases/download/v0.1.1/StreamSnap-Chrome-0.1.1.zip) · [版本记录](https://github.com/dkdata-data/StreamSnap/releases)
 
 1. 打开 Chrome 的 `chrome://extensions/` 或 Edge 的 `edge://extensions/`，开启「开发者模式」。
 2. 点击「加载已解压的扩展程序」，选择直接包含 `manifest.json` 的文件夹。Chrome 版 ZIP 解压后可直接选择解压目录。使用项目源码时选 **extension** 文件夹。
 3. 从扩展菜单把「流闪」固定到工具栏。重新加载播放页并开始播放，图标角标会显示当前标签页发现的媒体数量。
 
-如果原先加载的是本项目中的 extension 文件夹，在扩展管理页点旧插件的「重新加载」即可。如果加载的是单独的旧版文件夹，请先停用旧版，再加载 StreamSnap-Chrome-0.1.0。关闭旧工作台，刷新原播放页再试。
+如果扩展安装目录的路径没有变化，在扩展管理页点「重新加载」即可。原目录已改名或使用单独的旧版文件夹时，请先停用旧版，再加载 StreamSnap-Chrome-0.1.1。关闭旧工作台并刷新已打开的视频网页。
+
+## 网页右上角下载按钮
+
+在网页中播放视频，流闪识别到匹配的媒体后，会在画面右上角显示紫红色下载箭头。鼠标悬停可查看操作。
+
+- **普通视频**　直接交给浏览器下载。多个播放器分别匹配各自的媒体地址。
+- **B 站分轨**　打开合并页，按作品、画质和时长核对音画，唯一匹配时自动保存为有声 MP4。候选不唯一时可手动选择。
+- **M3U8**　打开该清单的工作台，选择画质并保存。清单能否保存取决于检查结果。
+
+暂停监听或使用流闪录制标签页会隐藏按钮。直播、已检测到加密的播放器、声明禁止下载的视频、无法唯一匹配的浏览器内部地址，以及部分自定义或全屏播放器可能无法显示。只处理你有权下载的媒体。
 
 ## 录制当前标签页
 
@@ -26,7 +36,7 @@ StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签�
 - **刷新** 会停止当前预览并重新加载原网页。页面重新发出媒体请求后，流闪重新记录。暂停监听时刷新会保持暂停。网页中尚未保存的内容可能丢失。
 - **网页画质** 读取当前标签页可识别的播放器画质菜单，可选择原站提供的选项。适配常见的 B 站、YouTube 和部分 HTML5 播放器控件。未开放的画质、跨域嵌入播放器和网站改版后的控件可能不可用。网页当前分辨率反映画面加载情况，切换可能需要等待缓冲。
 - **预览画质** 只影响流闪播放器。多档 HLS 清单可切换自动或具体清晰度。B 站分轨预览在同一标签页发现同作品标识的多个画质后可切换。切换时会尝试保留播放时间。下载 HLS 时请在工作台选择要保存的画质。
-- **网页权限** 使用 scripting 在当前标签页读取播放器状态和操作画质选项。在 YouTube 页面打开弹窗会读取视频尺寸、媒体源类型和登录提示状态。普通页面只在点击网页画质或开始录制时检查播放器，不会读取账号密码。
+- **网页权限** 使用 scripting 在当前标签页读取播放器状态和操作画质选项。在 YouTube 页面打开弹窗会读取视频尺寸、媒体源类型和登录提示状态。网页按钮通过独立的内容脚本匹配视频，不会读取账号密码。
 
 ## YouTube 播放检测
 
@@ -79,6 +89,8 @@ StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签�
 
 ## 权限与数据
 
+- 网页按钮的内容脚本在有访问权限的 HTTP 和 HTTPS 网页及其嵌入页面中运行，读取视频地址、时长、分辨率和可见位置，仅在本机与同一文档捕获的媒体进行匹配。
+
 - 扩展默认在所有获准的 HTTP 和 HTTPS 网站上监听响应，按标签页分开记录。webRequest 和站点权限用于判断请求地址、响应格式与文件大小，并在工作台跨域请求分片。监听不修改网页请求。
 - activeTab 用于读取当前页标题以建议文件名。storage 用于浏览器会话内的临时列表，工作台刷新时会通过当前页的 sessionStorage 恢复来源。关闭对应标签页后清理其列表。
 - downloads 用于提交普通文件下载和内存合并后的下载。浏览器仍会保留自己的下载记录。
@@ -94,6 +106,7 @@ StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签�
 ./tests/fixtures.ps1
 node --test tests/test.mjs tests/tracks.mjs
 node tests/browser.cjs
+node tests/video-button.cjs
 node tests/record.cjs
 ```
 

@@ -81,6 +81,31 @@ function match(primary) {
     picture=choose(primary,rows.filter(r=>r.video && !r.audio))
   }
 }
+async function scanPlayer() {
+  const {tracks,width,height,duration}=task.inline
+  const signal=job.signal
+  const candidates=[]
+  let failed=false
+  for(const track of tracks) {
+    signal.throwIfAborted()
+    say('正在核对网页视频的画质与时长…')
+    try {
+      const row=await probe(track,signal)
+      if(compatible(row.duration,duration) && (!row.video || row.video.details===width+' × '+height)) candidates.push(row)
+    } catch {signal.throwIfAborted();failed=true}
+  }
+  signal.throwIfAborted()
+  rows.splice(0,rows.length,...candidates)
+  const videos=rows.filter(r=>r.video)
+  if(videos.length===1) match(videos[0])
+  else {picture=null;sound=null}
+  $('#name').value=title || '流闪'
+  show()
+  if(!videos.length) say('没有找到与网页画质和时长一致的视频，请回到原页重新播放。',true)
+  else if(videos.length>1) say('发现多个相同画质的视频，请在上方选择视频轨道。')
+  else if(failed) say('部分轨道无法读取，请核对音画后再保存。',true)
+  else if(picture && sound && compatible(picture.duration,sound.duration)) await save(true)
+}
 async function scan(startImmediately=false) {
   if(reading) return
   const anchor=local?(picture?.item.file?picture.item:sound?.item):item
@@ -91,6 +116,7 @@ async function scan(startImmediately=false) {
   const {signal}=job
   let primary, failures=0
   try {
+    if(task.inline && startImmediately) return await scanPlayer()
     say('正在识别音视频轨道…')
     const tabKey='tab:'+sourceId
     // The preview already resolved any ambiguity. Only an explicit rescan
@@ -99,6 +125,7 @@ async function scan(startImmediately=false) {
     const list=pinned?[pinned]:(await chrome.storage.session.get(tabKey))[tabKey]?.items || []
     const selected=workId(anchor)
     const candidates=list.filter(r=>!r.partial && r.url!==anchor.url && ['mp4','m4s','m4a','m4v'].includes(r.format)
+      && (local || anchor.frameId===r.frameId && anchor.documentId===r.documentId)
       && (!selected || !workId(r) || workId(r)===selected))
     primary=await probe(anchor,signal)
     if(pinned && (!primary.video || anchor.partial || !!primary.audio!==(pinned.url===anchor.url)))
@@ -186,7 +213,7 @@ async function save(automatic) {
     if(!automatic && window.showSaveFilePicker) {
       handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'MP4 视频',accept:{'video/mp4':['.mp4']}}]})
     } else {
-      temp=await (await navigator.storage.getDirectory()).getDirectoryHandle('streamnest-mux',{create:true})
+      temp=await (await navigator.storage.getDirectory()).getDirectoryHandle('streamsnap-mux',{create:true})
       handle=await temp.getFileHandle(scratch,{create:true})
     }
     writer=await handle.createWritable()

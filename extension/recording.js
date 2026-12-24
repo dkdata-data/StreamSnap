@@ -36,7 +36,7 @@ function send(c,op,extra={}) {
 
 // Runs in the isolated world of the tab selected in the extension popup.
 function watchPlayingVideo(token,autoEnd) {
-  globalThis.streamNestWatch?.abort()
+  globalThis.streamSnapWatch?.abort()
   const video=[...document.querySelectorAll('video')].filter(v=>{
     const r=v.getBoundingClientRect()
     return !v.paused && !v.ended && v.readyState>=2 && r.width>0 && r.height>0 &&
@@ -45,7 +45,7 @@ function watchPlayingVideo(token,autoEnd) {
   if(!video) return '请先在当前网页播放视频，看到画面后再开始。'
   const protectedSource=()=>[...document.querySelectorAll('video,audio')].some(v=>v.mediaKeys || v.currentSrc.startsWith('skd:'))
   if(protectedSource()) return '受保护的内容无法录制，请使用平台官方播放器。'
-  const controller=globalThis.streamNestWatch=new AbortController()
+  const controller=globalThis.streamSnapWatch=new AbortController()
   const {signal}=controller
   const src=video.currentSrc
   const send=op=>{
@@ -174,7 +174,7 @@ chrome.tabs.onRemoved.addListener(leaving)
 chrome.tabs.onUpdated.addListener((id,change)=>{if(change.url || change.status==='loading') leaving(id)})
 chrome.runtime.onStartup.addListener(async()=>{
   const root=await navigator.storage.getDirectory()
-  const dir=await root.getDirectoryHandle('streamnest-recordings').catch(()=>null)
+  const dir=await root.getDirectoryHandle('streamsnap-recordings').catch(()=>null)
   if(dir) for await(const name of dir.keys()) {
     if(/^capture-[a-f0-9-]{36}\.(mp4|webm)$/.test(name)) await dir.removeEntry(name).catch(()=>{})
   }

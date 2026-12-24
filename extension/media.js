@@ -70,10 +70,15 @@ export function detect({url, responseHeaders=[], statusCode, method, initiator, 
 export function canMerge(item,site) {
   return item.track || ((site==='哔哩哔哩' || item.bili) && item.kind==='video' && ['mp4','m4v'].includes(item.format))
 }
-export async function mergePage(item,sourceId,title,audioItem=null) {
+export function workId(item) {
+  const path=item.url ? new URL(item.url).pathname : item.name
+  // DASH representations for the same work often share a numeric file prefix.
+  return path?.match(/(?:^|\/)(\d{5,}-\d+)-\d+(?:-[\w-]+)?\.(?:m4s|mp4|m4a)$/i)?.[1] || ''
+}
+export async function mergePage(item,sourceId,title,audioItem=null,inline=null) {
   const id=crypto.randomUUID()
   const key='merge:'+id
-  await chrome.storage.session.set({[key]:{item,sourceId,title,audioItem}})
+  await chrome.storage.session.set({[key]:{item,sourceId,title,audioItem,inline}})
   try {
     await chrome.tabs.create({url:chrome.runtime.getURL('merge.html#'+id)})
   } catch(error) {

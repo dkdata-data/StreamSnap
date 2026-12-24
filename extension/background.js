@@ -1,11 +1,20 @@
 import {detect} from './media.js'
 import {handleRecording,updateBadge} from './recording.js'
+import {videoRequest} from './video-action.js'
 const session = chrome.storage.session
 const queue = new Map()
+const notify=id=>chrome.tabs.sendMessage(id,{target:'video-buttons'}).catch(()=>{})
+// Keep the button out of recordings, including when the popup is closed.
+session.onChanged.addListener(({capture})=>{
+  if(!capture || capture.oldValue?.phase===capture.newValue?.phase) return
+  for(const id of new Set([capture.oldValue?.tabId,capture.newValue?.tabId])) {
+    if(Number.isInteger(id)) notify(id)
+  }
+})
 // Remove interrupted temporary exports on the next browser startup.
 chrome.runtime.onStartup.addListener(async()=>{
   const root=await navigator.storage.getDirectory()
-  const dir=await root.getDirectoryHandle('streamnest-mux').catch(()=>null)
+  const dir=await root.getDirectoryHandle('streamsnap-mux').catch(()=>null)
   if(dir) for await (const name of dir.keys()) {
     if(/^pair-[a-f0-9-]{36}\.mp4$/.test(name)) await dir.removeEntry(name).catch(()=>{})
   }
@@ -19,12 +28,21 @@ function update(id, task) {
     if (next === undefined) return
     if (next === null) return session.remove(key)
     await session.set({[key]:next})
+    notify(id)
     await updateBadge(id)
   }).catch(console.error)
   queue.set(key, job)
   job.finally(()=>{ if (queue.get(key) === job) queue.delete(key) })
   return job
 }
+// The video element keeps its original URL across an HTTP redirect.
+const redirects=new Map()
+const mediaFilter={urls:['http://*/*','https://*/*'],types:['media']}
+chrome.webRequest.onBeforeRedirect.addListener(d=>{
+  if(d.tabId>=0 && d.url.length<=8192 && !redirects.has(d.requestId)) redirects.set(d.requestId,d.url)
+},mediaFilter)
+for(const event of [chrome.webRequest.onCompleted,chrome.webRequest.onErrorOccurred])
+  event.addListener(d=>redirects.delete(d.requestId),mediaFilter)
 chrome.webRequest.onHeadersReceived.addListener(d=>{
   if (d.tabId < 0 || d.initiator?.startsWith('chrome-extension:')) return
   if(d.method==='POST' && /(^|\.)googlevideo\.com$/.test(new URL(d.url).hostname) && new URL(d.url).pathname==='/videoplayback') {
@@ -37,8 +55,12 @@ chrome.webRequest.onHeadersReceived.addListener(d=>{
   }
   const item = detect(d)
   if (!item) return
+  item.sourceUrl=redirects.get(d.requestId)
+  item.frameId=d.frameId
+  item.documentId=d.documentId
+  item.observedId=crypto.randomUUID()
   update(d.tabId, state=>{
-    if (state.paused || state.items.some(entry=>entry.url === item.url)) return
+    if (state.paused || state.items.some(entry=>entry.url===item.url && entry.frameId===item.frameId && entry.documentId===item.documentId)) return
     state.items.unshift(item)
     state.items.length = Math.min(100,state.items.length)
     return state
@@ -49,6 +71,10 @@ chrome.webRequest.onBeforeRequest.addListener(d=>{
 }, {urls:['http://*/*','https://*/*'],types:['main_frame']})
 chrome.tabs.onRemoved.addListener(id=>update(id,()=>null))
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if(message.target==='video-action') {
+    videoRequest(message,sender).then(reply,()=>reply({error:'操作失败，请刷新后再试'}))
+    return true
+  }
   if(message.target==='recording') return handleRecording(message,sender,reply)
   const {op,id}=message
   if(!['pause','clear'].includes(op)) return

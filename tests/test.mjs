@@ -8,11 +8,23 @@ import assert from 'node:assert/strict'
 import {parse,transfer} from '../extension/hls.js'
 import {detect,filename,httpURL} from '../extension/media.js'
 import {protection,options,loginOrigin} from '../extension/access.js'
+import {resolveVideo} from '../extension/video-action.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import {execFileSync} from 'node:child_process'
 const base='https://example.com/a/master.m3u8?sig=sample'
+test('网页按钮仅匹配当前文档的可用视频，拒绝片段和跨页记录',()=>{
+  const sender={frameId:2,documentId:'player',url:'https://example.com/a'}
+  const media={url:'https://example.com/clip.mp4',kind:'video',format:'mp4',frameId:2,documentId:'player'}
+  const v={src:media.url,width:640,height:360,duration:10,single:true}
+  const resolve=(attrs={},video=v)=>resolveVideo({items:[{...media,...attrs}]},sender,video)
+  assert.equal(resolve().action,'download')
+  for(const attrs of [{frameId:3},{documentId:'prior'},{partial:true},{kind:'audio'},{format:'mpd'}]) assert.equal(resolve(attrs),undefined)
+  assert.equal(resolve({},{...v,duration:Infinity}),undefined)
+  assert.equal(resolve({format:'m3u8',kind:'hls'},{...v,src:'blob:https://example.com/123',single:false}),undefined)
+  assert.equal(resolveVideo({items:[media],paused:true},sender,v),undefined)
+})
 test('授权作用域、重定向限制与站点分类',()=>{
   const scope=loginOrigin(base)
   assert.equal(options(base,scope).credentials,'include')

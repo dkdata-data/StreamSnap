@@ -119,6 +119,7 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
       const state=(await chrome.storage.session.get(key))[key]
       const id=workId(item)
       const queue=(state?.items||[]).filter(r=>!r.partial && r.url!==item.url && !known.has(r.url)
+        && r.frameId===item.frameId && r.documentId===item.documentId
         && ['mp4','m4s','m4a','m4v'].includes(r.format)
         && (!id || !workId(r) || id===workId(r)))
         .sort((a,b)=>Number(!!id && workId(b)===id)-Number(!!id && workId(a)===id)

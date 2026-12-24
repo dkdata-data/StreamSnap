@@ -2,14 +2,10 @@ import {
   Input, MP4, MP3, BlobSource, UrlSource, Output, Mp4OutputFormat, StreamTarget,
   EncodedPacketSink, EncodedAudioPacketSource, EncodedVideoPacketSource
 } from './vendor/mediabunny/mediabunny.min.mjs'
-import {httpURL} from './media.js'
+import {httpURL,workId} from './media.js'
 import {checkResponse} from './access.js'
 
-export function workId(item) {
-  const path=item.url ? new URL(item.url).pathname : item.name
-  // DASH representations for the same work often share a numeric file prefix.
-  return path?.match(/(?:^|\/)(\d{5,}-\d+)-\d+(?:-[\w-]+)?\.(?:m4s|mp4|m4a)$/i)?.[1] || ''
-}
+export {workId}
 
 export function compatible(a,b) {
   return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b)<=Math.min(2,Math.max(.35,Math.min(a,b)*.002))

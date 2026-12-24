@@ -12,7 +12,7 @@ export async function createRecorder(stream,notify) {
   const recorder=new MediaRecorder(stream,options)
   const audio=new AudioContext()
   const root=await navigator.storage.getDirectory()
-  const dir=await root.getDirectoryHandle('streamnest-recordings',{create:true})
+  const dir=await root.getDirectoryHandle('streamsnap-recordings',{create:true})
   const temp='capture-'+crypto.randomUUID()+'.'+ext
   let writer,url,elapsed=0,since=0,queue=Promise.resolve(),failure,discarded=false,closing=false
   let resolve
