@@ -1,16 +1,16 @@
-# StreamSnap / 流闪 0.1.1 · 视频与音乐下载
+# StreamSnap / 流闪 0.1.2 · 视频与音乐下载
 
 StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签页列出媒体，独立的下载页负责 M3U8 解析和本地合并。扩展不要求安装 Node.js 或 FFmpeg。
 
 ## 安装
 
-[下载 Chrome 扩展包 0.1.1](https://github.com/dkdata-data/StreamSnap/releases/download/v0.1.1/StreamSnap-Chrome-0.1.1.zip) · [版本记录](https://github.com/dkdata-data/StreamSnap/releases)
+[下载 Chrome 扩展包 0.1.2](https://github.com/dkdata-data/StreamSnap/releases/download/v0.1.2/StreamSnap-Chrome-0.1.2.zip) · [版本记录](https://github.com/dkdata-data/StreamSnap/releases)
 
 1. 打开 Chrome 的 `chrome://extensions/` 或 Edge 的 `edge://extensions/`，开启「开发者模式」。
 2. 点击「加载已解压的扩展程序」，选择直接包含 `manifest.json` 的文件夹。Chrome 版 ZIP 解压后可直接选择解压目录。使用项目源码时选 **extension** 文件夹。
 3. 从扩展菜单把「流闪」固定到工具栏。重新加载播放页并开始播放，图标角标会显示当前标签页发现的媒体数量。
 
-如果扩展安装目录的路径没有变化，在扩展管理页点「重新加载」即可。原目录已改名或使用单独的旧版文件夹时，请先停用旧版，再加载 StreamSnap-Chrome-0.1.1。关闭旧工作台并刷新已打开的视频网页。
+如果扩展安装目录的路径没有变化，在扩展管理页点「重新加载」即可。原目录已改名或使用单独的旧版文件夹时，请先停用旧版，再加载 StreamSnap-Chrome-0.1.2。关闭旧工作台并刷新已打开的视频网页。
 
 ## 网页右上角下载按钮
 
@@ -43,6 +43,10 @@ StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签�
 网站可能先要求登录，或通过按段请求和浏览器内部地址播放。识别到这类请求不代表存在完整文件。扩展会显示检测结果，用一个会话标志记录是否见过播放 POST 请求，不读取请求正文。点击「定位下载按钮」可在网页中查找可见的官方按钮。自己的上传内容可通过 [YouTube Studio](https://support.google.com/youtube/answer/56100?hl=zh-Hans) 导出，支持的 [Premium 离线视频](https://support.google.com/youtube/answer/11977233?hl=zh-Hans) 在原站观看。本扩展不会将离线库内容导出为 MP4。
 
 ## B 站有声 MP4
+
+流闪会通过原 B 站播放页读取已识别的 bilivideo.com / bilivideo.cn 分轨。合并完成前请保持原播放页和合并页都打开。读取遵循浏览器的跨域规则，不发送登录凭据，不修改签名地址，不自动重试被拒绝的请求。服务器返回完整文件且长度可确认时，插件会按需读取。向后跳读时可能需要从头读取，耗时和流量会增加。
+
+如遇 HTTP 403，点击「返回原播放页」，刷新并播放同一视频、同一画质几秒，再回合并页点「重新匹配」。核对后点「合并并保存」。若新地址仍被拒绝或没有可访问的轨道，请使用平台允许的下载方式。
 
 1. 播放获准保存的 B 站视频几秒，点击流闪，在视频条目点「预览」。插件会按作品标识、实际轨道类型和时长匹配同一标签页的音频。找到多个可能的音轨时，用下拉框选择并试听。找不到音轨时请让原视频继续播放，或点「刷新」重新捕获。
 2. 在弹窗或大窗预览中选择画质，确认声音后点「合并下载」。合并页会自动复核预览中的两条轨道，并将单个有声 MP4 保存到浏览器下载目录。无需分别保存原轨或再点一次按钮。请保持合并页打开，直到显示「有声 MP4 已保存」。自带声音的视频显示「下载 MP4」。
@@ -107,6 +111,7 @@ StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签�
 node --test tests/test.mjs tests/tracks.mjs
 node tests/browser.cjs
 node tests/video-button.cjs
+node tests/track-access.cjs
 node tests/record.cjs
 ```
 

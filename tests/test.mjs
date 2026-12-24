@@ -6,7 +6,8 @@ test('YouTube 分段地址和普通文件分开处理',()=>{
 })
 import assert from 'node:assert/strict'
 import {parse,transfer} from '../extension/hls.js'
-import {detect,filename,httpURL} from '../extension/media.js'
+import {detect,filename,httpURL,matchingCapture} from '../extension/media.js'
+import {trackResponse} from '../extension/track-fetch.js'
 import {protection,options,loginOrigin} from '../extension/access.js'
 import {resolveVideo} from '../extension/video-action.js'
 import fs from 'node:fs'
@@ -14,6 +15,30 @@ import path from 'node:path'
 import vm from 'node:vm'
 import {execFileSync} from 'node:child_process'
 const base='https://example.com/a/master.m3u8?sig=sample'
+test('整份响应按读取位置流式切片，检查长度、错误页及拒绝访问',async()=>{
+  const chunk=new Uint8Array([1,2,3,4,5])
+  const response=()=>new Response(new ReadableStream({
+    start(c){c.enqueue(chunk.slice(0,2));c.enqueue(chunk.slice(2));c.close()}
+  }),{headers:{'Content-Length':'5'}})
+  for(const offset of [0,1,2,4]) {
+    const r=trackResponse(response(),'bytes='+offset+'-',5)
+    assert.equal(r.headers.get('content-range'),'bytes '+offset+'-4/5')
+    assert.deepEqual(new Uint8Array(await r.arrayBuffer()),chunk.slice(offset))
+  }
+  assert.throws(()=>trackResponse(response(),'bytes=0-',6),/长度/)
+  assert.throws(()=>trackResponse(new Response('<html>'),'bytes=0-',6),/网页/)
+  assert.throws(()=>trackResponse(new Response('',{status:403}),'bytes=0-'),/403/)
+  assert.throws(()=>trackResponse(new Response(chunk,{status:206,headers:{'Content-Range':'bytes 0-4/5'}}),'bytes=2-'),/位置/)
+  await assert.rejects(trackResponse(new Response(chunk),'bytes=0-',8).arrayBuffer(),/不完整/)
+})
+test('刷新时保留作品及轨道，不替换画质、不跨框架',()=>{
+  const item={name:'12345678-1-100.m4s',url:'https://example.com/12345678-1-100.m4s?old',bili:true,format:'m4s',frameId:0,documentId:'old'}
+  const newest={...item,url:item.url.replace('old','fresh'),documentId:'new'}
+  const other=[{...newest,frameId:1},{...newest,name:'12345678-1-300.m4s',url:newest.url.replace('-100','-300')},
+    {...newest,partial:true},{...newest,url:newest.url.replace('12345678','12345679')}]
+  assert.equal(matchingCapture(item,other),undefined)
+  assert.equal(matchingCapture(item,[...other,newest,item]),newest)
+})
 test('网页按钮仅匹配当前文档的可用视频，拒绝片段和跨页记录',()=>{
   const sender={frameId:2,documentId:'player',url:'https://example.com/a'}
   const media={url:'https://example.com/clip.mp4',kind:'video',format:'mp4',frameId:2,documentId:'player'}

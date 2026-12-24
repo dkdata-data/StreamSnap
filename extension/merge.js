@@ -1,5 +1,5 @@
 import {probe,combine,compatible,choose,workId} from './tracks.js'
-import {filename,bytes,httpURL} from './media.js'
+import {filename,bytes,httpURL,matchingCapture} from './media.js'
 const $=s=>document.querySelector(s)
 const key='merge:'+location.hash.slice(1)
 const task=(await chrome.storage.session.get(key))[key] || JSON.parse(sessionStorage.getItem(key)||'{}')
@@ -19,10 +19,12 @@ sessionStorage.setItem(key+'-opened','1')
 function say(text,error=false) {
   $('#status').textContent=text
   $('#status').classList.toggle('error',error)
+  $('#sourcePage').hidden=!error || !Number.isInteger(sourceId) || local
 }
 function friendly(e) {
   if(e.name==='AbortError') return '操作已取消。'
   if(e.name==='QuotaExceededError') return '临时空间不足，请清理磁盘空间，再点击「合并并保存」直接写盘。'
+  if(e.message?.includes('HTTP 403')) return 'HTTP 403 · 站点拒绝读取轨道。请返回原播放页，刷新后播放同一视频几秒，再点「重新匹配」。若仍被拒绝，请使用平台允许的下载方式。'
   if(/[\u4e00-\u9fff]/.test(e.message) && !/https?:/i.test(e.message)) return e.message
   return '无法读取或合并媒体。请确认地址有效，或选择本地完整的未加密文件。'
 }
@@ -81,48 +83,62 @@ function match(primary) {
     picture=choose(primary,rows.filter(r=>r.video && !r.audio))
   }
 }
-async function scanPlayer() {
-  const {tracks,width,height,duration}=task.inline
+async function scanPlayer(tracks,startImmediately) {
+  const {width,height,duration}=task.inline
   const signal=job.signal
   const candidates=[]
-  let failed=false
+  let failure
   for(const track of tracks) {
     signal.throwIfAborted()
     say('正在核对网页视频的画质与时长…')
     try {
       const row=await probe(track,signal)
       if(compatible(row.duration,duration) && (!row.video || row.video.details===width+' × '+height)) candidates.push(row)
-    } catch {signal.throwIfAborted();failed=true}
+    } catch(e) {signal.throwIfAborted();failure ||= e}
   }
   signal.throwIfAborted()
   rows.splice(0,rows.length,...candidates)
   const videos=rows.filter(r=>r.video)
   if(videos.length===1) match(videos[0])
   else {picture=null;sound=null}
-  $('#name').value=title || '流闪'
+  if(!$('#name').value) $('#name').value=title || '流闪'
   show()
-  if(!videos.length) say('没有找到与网页画质和时长一致的视频，请回到原页重新播放。',true)
+  if(failure && (!picture || !sound)) say(friendly(failure),true)
+  else if(!videos.length) say('没有找到与网页画质和时长一致的视频，请回到原页重新播放。',true)
   else if(videos.length>1) say('发现多个相同画质的视频，请在上方选择视频轨道。')
-  else if(failed) say('部分轨道无法读取，请核对音画后再保存。',true)
-  else if(picture && sound && compatible(picture.duration,sound.duration)) await save(true)
+  else if(failure) say('部分轨道无法读取，请核对音画后再保存。',true)
+  else if(startImmediately && picture && sound && compatible(picture.duration,sound.duration)) await save(true)
 }
 async function scan(startImmediately=false) {
   if(reading) return
-  const anchor=local?(picture?.item.file?picture.item:sound?.item):item
+  let anchor=local?(picture?.item.file?picture.item:sound?.item):item
   if(!anchor) {show();return}
   clearAudio()
   lock(true)
   job=new AbortController()
   const {signal}=job
-  let primary, failures=0
+  let primary, failure
   try {
-    if(task.inline && startImmediately) return await scanPlayer()
     say('正在识别音视频轨道…')
     const tabKey='tab:'+sourceId
-    // The preview already resolved any ambiguity. Only an explicit rescan
-    // may consider other tracks if that choice has expired.
-    const pinned=startImmediately && task.audioItem
-    const list=pinned?[pinned]:(await chrome.storage.session.get(tabKey))[tabKey]?.items || []
+    const current=(await chrome.storage.session.get(tabKey))[tabKey]?.items || []
+    signal.throwIfAborted()
+    if(!local && !startImmediately) {
+      rows.length=0
+      picture=sound=null
+      anchor=matchingCapture(item,current)
+      if(!anchor) throw Error('还没检测到同一作品和画质的轨道。请回到原播放页，播放同一视频并选择原画质后重试。')
+    }
+    if(task.inline) {
+      const tracks=startImmediately?task.inline.tracks:current.filter(t=>t.track && !t.partial &&
+        t.frameId===anchor.frameId && t.documentId===anchor.documentId && workId(t)===workId(anchor))
+      const unique=tracks.filter((t,i)=>tracks.findIndex(r=>r.name===t.name)===i)
+      if(!unique.length || unique.length>16) throw Error('未能确定原视频的轨道，请从原播放页重新发起下载。')
+      return await scanPlayer(unique,startImmediately)
+    }
+    const pinned=task.audioItem && (startImmediately?task.audioItem:matchingCapture(task.audioItem,current))
+    if(task.audioItem && !pinned) throw Error('未检测到原先选择的音轨，请返回原页重新播放并选择音轨。')
+    const list=pinned?[pinned]:current
     const selected=workId(anchor)
     const candidates=list.filter(r=>!r.partial && r.url!==anchor.url && ['mp4','m4s','m4a','m4v'].includes(r.format)
       && (local || anchor.frameId===r.frameId && anchor.documentId===r.documentId)
@@ -146,7 +162,7 @@ async function scan(startImmediately=false) {
           try {
             const row=await probe(candidate,signal)
             if(primary.video ? row.audio && !row.video : row.video && !row.audio) found.push(row)
-          } catch { signal.throwIfAborted();failures++ }
+          } catch(e) { signal.throwIfAborted();failure ||= e }
         }
       }
       await Promise.all([next(),next()])
@@ -156,8 +172,8 @@ async function scan(startImmediately=false) {
     match(primary)
     if(!$('#name').value) $('#name').value=title || picture?.item.name || '流闪'
     show()
-    if(pinned && !sound) say('预览音轨不可用或时长不匹配，已停止下载。请重新匹配。',true)
-    else if(failures && (!picture || !sound)) say('部分轨道无法读取，请在原网页重新播放并匹配，或选择本地文件。',true)
+    if(pinned && !sound) say('预览音轨不可用。'+(failure?friendly(failure):'时长不匹配，已停止下载。请重新匹配。'),true)
+    else if(failure && (!picture || !sound)) say(friendly(failure),true)
   } catch(e) {
     show()
     say(friendly(signal.aborted?signal.reason:e),true)
@@ -260,6 +276,12 @@ $('#folder').onclick=()=>chrome.downloads.show(downloadId)
 $('#start').onclick=()=>save(false)
 $('#stop').onclick=()=>job?.abort()
 $('#refresh').onclick=()=>scan(false)
+$('#sourcePage').onclick=async()=>{
+  try {
+    const tab=await chrome.tabs.update(sourceId,{active:true})
+    await chrome.windows.update(tab.windowId,{focused:true})
+  } catch {say('原播放页已关闭。请重新打开视频，从网页右上角或插件重新开始。',true)}
+}
 window.onbeforeunload=e=>{if(reading){e.preventDefault();e.returnValue=true}}
 window.addEventListener('pagehide',()=>{job?.abort();clearAudio()})
 $('#hint').textContent=title || '选择本地无声视频和配套音轨，原文件会保留。'

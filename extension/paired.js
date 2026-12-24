@@ -145,7 +145,9 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
     if(!primary.video) {bar.hidden=true;onMatch(null);onTracks?.([primary]);return}
     if(primary.audio) {bar.hidden=true;onMatch(item)}
     return scan()
-  }).catch(()=>{label('无法读取分轨信息')})
+  }).catch(e=>{
+    label(e.message?.includes('HTTP 403')?'HTTP 403 · 请回原页刷新后重试':'无法读取分轨信息，请回原页刷新后重试')
+  })
   return {
     selected:()=>chosen?.item.url,
     stop(){

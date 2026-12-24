@@ -3,7 +3,7 @@ import {
   EncodedPacketSink, EncodedAudioPacketSource, EncodedVideoPacketSource
 } from './vendor/mediabunny/mediabunny.min.mjs'
 import {httpURL,workId} from './media.js'
-import {checkResponse} from './access.js'
+import {fetchTrack} from './track-fetch.js'
 
 export {workId}
 
@@ -29,10 +29,7 @@ function inputFor(item,signal) {
       const timeout=new AbortController()
       const timer=setTimeout(()=>timeout.abort(),20000)
       try {
-        const res=await fetch(url,{...init,signal:AbortSignal.any([signal,timeout.signal,init?.signal].filter(Boolean))})
-        checkResponse(res)
-        if(/^(text\/html|application\/json)/i.test(res.headers.get('content-type')||'')) throw Error('媒体地址返回了网页，请确认登录和访问权限。')
-        return res
+        return await fetchTrack(item,url,init,AbortSignal.any([signal,timeout.signal,init?.signal].filter(Boolean)))
       } finally { clearTimeout(timer) }
     }
   })

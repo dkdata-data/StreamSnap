@@ -75,6 +75,14 @@ export function workId(item) {
   // DASH representations for the same work often share a numeric file prefix.
   return path?.match(/(?:^|\/)(\d{5,}-\d+)-\d+(?:-[\w-]+)?\.(?:m4s|mp4|m4a)$/i)?.[1] || ''
 }
+// Captures are ordered newest first. A reload changes the document and
+// signed URL, but we must never substitute a different work or rendition.
+export function matchingCapture(original,items) {
+  const id=workId(original)
+  return items.find(t=>!t.partial && t.frameId===original.frameId && t.format===original.format &&
+    (t.url===original.url || (original.bili && t.bili && id && workId(t)===id &&
+      original.name===t.name && (!original.size || !t.size || original.size===t.size))))
+}
 export async function mergePage(item,sourceId,title,audioItem=null,inline=null) {
   const id=crypto.randomUUID()
   const key='merge:'+id

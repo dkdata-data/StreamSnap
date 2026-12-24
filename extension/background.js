@@ -59,6 +59,9 @@ chrome.webRequest.onHeadersReceived.addListener(d=>{
   item.frameId=d.frameId
   item.documentId=d.documentId
   item.observedId=crypto.randomUUID()
+  if(item.bili && d.documentId && /^https:\/\/([\w-]+\.)*bilibili\.com$/.test(d.initiator || '') &&
+     /^https:/.test(item.url) && /(^|\.)bilivideo\.(com|cn)$/.test(item.host) &&
+     ['m4s','mp4','m4v','m4a'].includes(item.format)) item.sourceTab=d.tabId
   update(d.tabId, state=>{
     if (state.paused || state.items.some(entry=>entry.url===item.url && entry.frameId===item.frameId && entry.documentId===item.documentId)) return
     state.items.unshift(item)
