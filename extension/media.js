@@ -1,3 +1,4 @@
+import {t} from './i18n.js'
 const types = {
   'video/mp4':'mp4', 'video/webm':'webm', 'video/quicktime':'mov', 'video/x-matroska':'mkv',
   'video/x-flv':'flv', 'video/x-msvideo':'avi', 'video/ogg':'ogv', 'video/mpeg':'mpg',
@@ -10,14 +11,14 @@ const video = new Set(['mp4','m4v','mov','webm','avi','mkv','flv','wmv','ogv','m
 export function httpURL(raw, base) {
   const url = new URL(raw, base)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
-    throw Error('仅支持普通 HTTP 或 HTTPS 媒体地址')
+    throw Error(t('仅支持普通 HTTP 或 HTTPS 媒体地址'))
   url.hash = ''
   return url.href
 }
 export function filename(input, ext) {
   const clean = input.replace(/[\u0000-\u001f<>:"/\\|?*\u202a-\u202e]/g,'_')
     .replace(/\.[a-z\d]{2,5}$/i, m => audio.has(m.slice(1).toLowerCase()) || video.has(m.slice(1).toLowerCase()) || /^\.(m3u8?|m4s|ts)$/i.test(m) ? '' : m)
-    .replace(/^[.\s]+/,'').slice(0,105).replace(/[.\s]+$/,'') || '流闪'
+    .replace(/^[.\s]+/,'').slice(0,105).replace(/[.\s]+$/,'') || t('流闪')
   return (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) ? '_' : '') + clean + '.' + ext
 }
 export function platform(address) {

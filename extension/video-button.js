@@ -2,7 +2,6 @@
 ;(()=>{
   const players=new Map()
   const protectedVideos=new WeakSet()
-  const labels={download:'下载视频',merge:'合并下载',playlist:'选择画质并下载'}
   const controller=new AbortController()
   const {signal}=controller
   let frame,refresh
@@ -88,11 +87,12 @@
       const video=describe(p.video)
       if(!video || video.src!==p.src) {remove(p);schedule(true);return}
       button.disabled=true
-      note.textContent='正在处理…'
+      const match=p.match
+      note.textContent=match.busy
       try {
         const result=await send('save',video,p.match.id)
-        note.textContent=result?.error || ({download:'已加入下载',merge:'已打开合并页',playlist:'已打开画质选择'})[result?.action] || '视频已变化，请重试'
-      } catch {note.textContent='请刷新网页后重试'}
+        note.textContent=result?.error || result?.notice || match.changed
+      } catch {note.textContent=match.retry}
       p.timer=setTimeout(()=>{
         button.disabled=false
         schedule(true)
@@ -111,8 +111,8 @@
       if(!result?.action || !result.id) {remove(p);return}
       p.match=result
       if(!p.host) build(p)
-      if(!p.button.disabled) p.note.textContent=labels[result.action]
-      p.button.setAttribute('aria-label','流闪 · '+labels[result.action])
+      if(!p.button.disabled) p.note.textContent=result.label
+      p.button.setAttribute('aria-label',result.accessible)
       position(p)
     } catch {if(turn===p.turn) remove(p)}
   }
@@ -170,4 +170,5 @@
   listen(window,'pageshow',()=>schedule(true))
   listen(document,'fullscreenchange',()=>schedule(false))
   chrome.runtime.onMessage.addListener(msg=>{if(msg.target==='video-buttons') schedule(true)})
+  chrome.storage.local.onChanged.addListener(changes=>{if(changes.language) schedule(true)})
 })()

@@ -1,16 +1,22 @@
-# StreamSnap / 流闪 0.1.2 · 视频与音乐下载
+# StreamSnap / 流闪 0.1.3 · 视频与音乐下载
 
-StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签页列出媒体，独立的下载页负责 M3U8 解析和本地合并。扩展不要求安装 Node.js 或 FFmpeg。
+StreamSnap / 流闪是支持简体中文和英文的 Chrome Manifest V3 扩展。弹窗按标签页列出媒体，独立的下载页负责 M3U8 解析和本地合并。扩展不要求安装 Node.js 或 FFmpeg。
+
+## 界面语言 / Language
+
+首次打开默认跟随 Chrome 界面语言。中文环境显示简体中文，其他语言环境显示英文。弹窗左下角的语言菜单可以选择「跟随 Chrome」「简体中文」或「English」。手动选择会保存在当前浏览器的本地扩展设置中。切换语言不会重载播放页，也不会更改网页提供的标题或已填写的文件名。扩展管理页上的名称和描述由 Chrome 的语言设置决定。
+
+StreamSnap follows the Chrome interface language by default. Use the menu at the bottom left of the popup to select **Auto (Chrome)**, **简体中文** or **English**. Your choice is saved locally.
 
 ## 安装
 
-[下载 Chrome 扩展包 0.1.2](https://github.com/dkdata-data/StreamSnap/releases/download/v0.1.2/StreamSnap-Chrome-0.1.2.zip) · [版本记录](https://github.com/dkdata-data/StreamSnap/releases)
+[下载 Chrome 扩展包 0.1.3](https://github.com/dkdata-data/StreamSnap/releases/download/v0.1.3/StreamSnap-Chrome-0.1.3.zip) · [版本记录](https://github.com/dkdata-data/StreamSnap/releases)
 
 1. 打开 Chrome 的 `chrome://extensions/` 或 Edge 的 `edge://extensions/`，开启「开发者模式」。
 2. 点击「加载已解压的扩展程序」，选择直接包含 `manifest.json` 的文件夹。Chrome 版 ZIP 解压后可直接选择解压目录。使用项目源码时选 **extension** 文件夹。
 3. 从扩展菜单把「流闪」固定到工具栏。重新加载播放页并开始播放，图标角标会显示当前标签页发现的媒体数量。
 
-如果扩展安装目录的路径没有变化，在扩展管理页点「重新加载」即可。原目录已改名或使用单独的旧版文件夹时，请先停用旧版，再加载 StreamSnap-Chrome-0.1.2。关闭旧工作台并刷新已打开的视频网页。
+如果扩展安装目录的路径没有变化，在扩展管理页点「重新加载」即可。原目录已改名或使用单独的旧版文件夹时，请先停用旧版，再加载 StreamSnap-Chrome-0.1.3。关闭旧工作台并刷新已打开的视频网页。
 
 ## 网页右上角下载按钮
 
@@ -110,6 +116,7 @@ StreamSnap / 流闪是一个中文 Chrome Manifest V3 扩展。弹窗按标签�
 ./tests/fixtures.ps1
 node --test tests/test.mjs tests/tracks.mjs
 node tests/browser.cjs
+node tests/language.cjs
 node tests/video-button.cjs
 node tests/track-access.cjs
 node tests/record.cjs

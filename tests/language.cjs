@@ -1,0 +1,122 @@
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const path=require('node:path')
+const http=require('node:http')
+const launch=require('./launch.cjs')
+const fixtures=path.join(__dirname,'fixtures')
+const server=http.createServer((req,res)=>{
+  if(req.url==='/') return res.end('<!doctype html><title>Test</title><video width="400" height="225" controls src="/sample.mp4"></video>')
+  if(req.url==='/blocked.m3u8'){res.writeHead(403);return res.end()}
+  const type={'/sample.mp4':'video/mp4','/song.mp3':'audio/mpeg','/master.m3u8':'application/vnd.apple.mpegurl','/video.m3u8':'application/vnd.apple.mpegurl'}[req.url]
+  if(!type){res.writeHead(404);return res.end()}
+  res.setHeader('Content-Type',type)
+  res.end(fs.readFileSync(path.join(fixtures,req.url.slice(1))))
+})
+async function run(){
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  const origin='http://127.0.0.1:'+server.address().port
+  const {ctx,base,worker,cleanup}=await launch('auto')
+  try {
+    const errors=[]
+    ctx.on('page',page=>page.on('pageerror',e=>errors.push(e.message)))
+    ctx.setDefaultTimeout(7000)
+    const source=await ctx.newPage()
+    await source.goto(origin)
+    await source.evaluate(()=>Promise.all(['song.mp3','master.m3u8'].map(name=>fetch(name))))
+    const id=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(t=>t.url===url+'/').id,origin)
+    const browserLang=await worker.evaluate(()=>chrome.i18n.getUILanguage())
+    const expected=/^zh\b/i.test(browserLang)?'zh-CN':'en'
+    const autoCheck=async p=>{
+      await p.locator('article').first().waitFor()
+      assert.equal(await p.getAttribute('html','lang'),expected)
+      assert.equal(await p.inputValue('#language'),'auto')
+    }
+    const popup=await ctx.newPage()
+    await popup.addInitScript(id=>{if(location.protocol==='chrome-extension:')chrome.tabs.query=async()=>[await chrome.tabs.get(id)]},id)
+    await popup.goto(base+'popup.html')
+    await autoCheck(popup)
+    console.log('Default UI',browserLang,expected)
+    const select=async(value,lang=value)=>{
+      await popup.selectOption('#language',value)
+      await popup.waitForFunction(({value,lang})=>document.documentElement.lang===lang &&
+        document.querySelector('#language').value===value,{value,lang})
+    }
+    const shot=async(p,name)=>p.locator('body').screenshot({path:path.join(fixtures,'lang-'+name+'.png')})
+    const fits=async p=>assert.ok(await p.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=600))
+    await select('zh-CN')
+    await popup.getByText('当前页媒体',{exact:false}).first().waitFor()
+    await shot(popup,'zh')
+    await fits(popup)
+    await select('en')
+    await popup.getByText('Scan',{exact:false}).first().waitFor()
+    await popup.locator('article').filter({hasText:'sample.mp4'}).getByText('Preview').waitFor()
+    await fits(popup)
+    await shot(popup,'en')
+    assert.equal(await popup.getAttribute('#clear','aria-label'),'Clear this list')
+    // Check the rendered accessible name inside the closed shadow root.
+    const ax=await ctx.newCDPSession(source)
+    async function checkOverlay(label) {
+      await source.locator('[data-streamsnap]').waitFor()
+      for(let i=0;i<40;i++) {
+        const {nodes}=await ax.send('Accessibility.getFullAXTree')
+        if(nodes.some(n=>n.role.value==='button' && n.name?.value===label)) return
+        await source.waitForTimeout(100)
+      }
+      throw Error('Missing overlay label '+label)
+    }
+    await checkOverlay('StreamSnap · Download video')
+    await popup.click('#record')
+    assert.match(await popup.innerText('#capture'),/Start recording/)
+    await popup.click('#dismissCapture')
+    await popup.reload()
+    await popup.locator('article').first().waitFor()
+    assert.equal(await popup.inputValue('#language'),'en')
+    await popup.locator('article').filter({hasText:'sample.mp4'}).locator('.preview').click()
+    await popup.waitForFunction(()=>document.querySelector('#screen video')?.readyState>=2)
+    const active=await popup.locator('#screen video').elementHandle()
+    await active.evaluate(v=>v.pause())
+    await select('zh-CN')
+    assert.ok(await active.evaluate(v=>v.isConnected && v.paused))
+    await checkOverlay('流闪 · 下载视频')
+    await select('en')
+    assert.ok(await active.evaluate(v=>v.isConnected && v.paused))
+    await popup.click('#close')
+    const studio=await ctx.newPage()
+    await studio.goto(base+'studio.html')
+    await studio.getByText('Analyze playlist').waitFor()
+    await studio.fill('#url',origin+'/blocked.m3u8')
+    await studio.click('#parse')
+    await studio.getByText(/HTTP 403 · Access denied/).waitFor()
+    await studio.fill('#url',origin+'/master.m3u8')
+    await studio.click('#parse')
+    await studio.locator('#detail').waitFor()
+    await studio.fill('#name','用户输入的文件名')
+    await shot(studio,'studio')
+    const merge=await ctx.newPage()
+    await merge.goto(base+'merge.html')
+    await merge.getByText('Merge and save').waitFor()
+    assert.match(await merge.innerText('#status'),/Choose a silent video/)
+    await merge.fill('#name','下载')
+    await shot(merge,'merge')
+    await select('zh-CN')
+    await merge.getByText('合并并保存').waitFor()
+    await studio.getByText('保存到本地').waitFor()
+    assert.match(await merge.innerText('#hint'),/选择本地无声视频/)
+    assert.match(await studio.innerText('#format'),/原始格式/)
+    assert.equal(await merge.inputValue('#name'),'下载')
+    assert.equal(await studio.inputValue('#name'),'用户输入的文件名')
+    assert.equal(await studio.inputValue('#url'),origin+'/master.m3u8')
+    await select('auto',expected)
+    await popup.reload()
+    await autoCheck(popup)
+    // Verify fallback for another UI language without modifying the browser profile.
+    const simulated=await ctx.newPage()
+    await simulated.addInitScript(()=>{chrome.i18n.getUILanguage=()=> 'en-US'})
+    await simulated.goto(base+'merge.html')
+    await simulated.getByText('Merge and save').waitFor()
+    assert.equal(await simulated.getAttribute('html','lang'),'en')
+    assert.deepEqual(errors,[])
+    console.log('Language persistence, live popup, overlay, recording controls, HLS, HTTP 403, merge and automatic mode passed')
+  } finally {await cleanup()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close())

@@ -1,7 +1,9 @@
+import {t,initLanguage} from './i18n.js'
 import {bytes, filename, platform, httpURL, canMerge, mergePage} from './media.js'
 import {attachHls,mediaInfo,previewQuality,startPair} from './player.js'
 import {qualityMenu,runOnTab} from './quality.js'
 import {recordPanel} from './record-panel.js'
+await initLanguage()
 const $ = selector=>document.querySelector(selector)
 const paths={
   download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
@@ -37,15 +39,15 @@ let playerInfo
 qualityMenu(tab.id)
 if(site) {
   $('#siteHint').hidden=false
-  $('#siteHint').textContent=site==='抖音'?'抖音可能预加载其他作品。先预览确认，仅保存获准下载的内容。':'预览视频时自动匹配音轨，点「合并下载」保存有声 MP4。'
+  $('#siteHint').textContent=site==='抖音'?t('抖音可能预加载其他作品。先预览确认，仅保存获准下载的内容。'):t('预览视频时自动匹配音轨，点「合并下载」保存有声 MP4。')
   if(site==='YouTube') {
-    $('#siteHint').textContent='播放请求可能只有分片。自己的作品可在 Studio 的「内容」中下载。Premium 离线视频请在原站播放。'
+    $('#siteHint').textContent=t('播放请求可能只有分片。自己的作品可在 Studio 的「内容」中下载。Premium 离线视频请在原站播放。')
     $('#youtube').hidden=false
     $('#ytLocate').onclick=async()=>{
       try {
         if((await runOnTab(tab.id,{action:'downloadControl'})).found) return window.close()
       } catch {}
-      toast('原页没有可见的下载按钮，请检查账号和视频权限')
+      toast(t('原页没有可见的下载按钮，请检查账号和视频权限'))
     }
     runOnTab(tab.id,{action:'inspect'}).then(info=>{playerInfo=info;render()}).catch(()=>{})
     $('#ytStudio').onclick=()=>chrome.tabs.create({url:'https://studio.youtube.com/'})
@@ -53,7 +55,7 @@ if(site) {
   }
 }
 let kind='all', state={items:[]},timer
-$('#host').textContent=tab.url && /^https?:/.test(tab.url) ? new URL(tab.url).hostname : '当前标签页'
+$('#host').textContent=tab.url && /^https?:/.test(tab.url) ? new URL(tab.url).hostname : t('当前标签页')
 function toast(msg) {
   clearTimeout(timer)
   $('#toast').textContent=msg
@@ -75,7 +77,7 @@ function identify(rows) {
   let changed=false
   for(const {item,video,audio} of rows) {
     if(!item.track || verified.has(item.url)) continue
-    verified.set(item.url,{kind:video?'video':'audio',label:video?'视频 · '+video.details:'音轨 · '+audio.codec.toUpperCase()})
+    verified.set(item.url,{kind:video?'video':'audio',label:video?'视频 · ':'音轨 · ',details:video?video.details:audio.codec.toUpperCase()})
     changed=true
   }
   if(changed) render()
@@ -120,12 +122,12 @@ function preview(item,restore=null) {
   document.body.classList.add('viewing')
   $('#now').textContent=item.name
   $('#now').title=item.name
-  $('#info').textContent='正在加载…'
+  $('#info').textContent=t('正在加载…')
   $('#screen').className=item.kind==='audio'?'sound':''
   $('#screen').replaceChildren(video)
   $('#expand').onclick=()=>{
     video.pause()
-    open(item,video).catch(()=>toast('无法打开工作台'))
+    open(item,video).catch(()=>toast(t('无法打开工作台')))
   }
   render()
   const list=$('#list')
@@ -142,7 +144,7 @@ function preview(item,restore=null) {
     video.load()
     $('#screen').className='unavailable'
     $('#screen').textContent=message
-    $('#info').textContent='点「大窗」查看详情'
+    $('#info').textContent=t('点「大窗」查看详情')
   }
   function updateInfo() {
     if(active!==session || session.failed || !video.readyState) return
@@ -150,9 +152,9 @@ function preview(item,restore=null) {
     $('#screen').classList.toggle('sound', !video.videoWidth)
   }
   video.onloadedmetadata=video.onresize=video.ondurationchange=updateInfo
-  video.onencrypted=()=>fail('受保护的媒体，请使用原站播放器')
-  video.onerror=()=>fail('暂时无法预览，请检查链接或媒体格式')
-  if(item.format==='mpd') return fail('MPD 清单仅支持在工作台查看保护类型')
+  video.onencrypted=()=>fail(t('受保护的媒体，请使用原站播放器'))
+  video.onerror=()=>fail(t('暂时无法预览，请检查链接或媒体格式'))
+  if(item.format==='mpd') return fail(t('MPD 清单仅支持在工作台查看保护类型'))
   try {
     if(item.kind==='hls') {
       session.hls=attachHls(video,item.url,null,fail)
@@ -165,7 +167,7 @@ function preview(item,restore=null) {
     }
     if(restore?.paused) return
     video.play().catch(e=>{
-      if(e.name!=='NotAllowedError' && e.name!=='AbortError') fail('浏览器无法播放此媒体')
+      if(e.name!=='NotAllowedError' && e.name!=='AbortError') fail(t('浏览器无法播放此媒体'))
     })
   } catch(e) {fail(e.message)}
 }
@@ -178,35 +180,35 @@ $('#refreshPage').onclick=async()=>{
   render()
   try {
     await chrome.tabs.reload(tab.id)
-    toast(state.paused?'已刷新网页，监听仍暂停':'正在刷新网页并重新捕获媒体')
+    toast(state.paused?t('已刷新网页，监听仍暂停'):t('正在刷新网页并重新捕获媒体'))
     setTimeout(()=>{button.disabled=false},1200)
   } catch {
     button.disabled=false
-    toast('当前网页无法刷新')
+    toast(t('当前网页无法刷新'))
   }
 }
 window.addEventListener('pagehide',closePlayer)
 function render() {
   const {items,paused}=state
-  $('#pause span').textContent=paused?'已暂停':'监听中'
+  $('#pause span').textContent=paused?t('已暂停'):t('监听中')
   $('#pause').classList.toggle('off',!!paused)
-  $('#pause').title=paused?'继续监听当前页':'暂停监听当前页'
+  $('#pause').title=paused?t('继续监听当前页'):t('暂停监听当前页')
   $('#clear').disabled=!items.length
   $('#count').textContent=items.length
   const query=$('#search').value.trim().toLowerCase()
   const filtered=items.filter(i=>(kind==='all'||kind===(verified.get(i.url)?.kind || i.kind)) && (i.name+' '+i.host).toLowerCase().includes(query))
   if(active && !filtered.some(item=>item.url===active.item.url)) closePlayer()
   $('#empty').hidden=!!filtered.length
-  $('#empty h2').textContent=items.length?'没有匹配的媒体':paused?'已暂停监听':'等待网页播放媒体'
-  $('#empty p').textContent=items.length?'换个分类或搜索词试试':paused?'点击右上角「已暂停」恢复监听':'在网页中播放视频或音乐，已在播放时可刷新网页'
+  $('#empty h2').textContent=items.length?t('没有匹配的媒体'):paused?t('已暂停监听'):t('等待网页播放媒体')
+  $('#empty p').textContent=items.length?t('换个分类或搜索词试试'):paused?t('点击右上角「已暂停」恢复监听'):t('在网页中播放视频或音乐，已在播放时可刷新网页')
   if(site==='YouTube' && !paused && !items.length) {
-    $('#empty h2').textContent=playerInfo?.found?'已检测到播放器 '+playerInfo.size:'尚未发现完整媒体地址'
-    $('#empty p').textContent=state.ytPost?'已检测到 POST 播放请求，不能作为完整文件直接下载。':playerInfo?.local?'播放器正在使用浏览器内部媒体地址，未检测到直链。':'请播放视频几秒后重新打开插件，或检查网站访问权限。'
+    $('#empty h2').textContent=playerInfo?.found?t('已检测到播放器 ')+playerInfo.size:t('尚未发现完整媒体地址')
+    $('#empty p').textContent=state.ytPost?t('已检测到 POST 播放请求，不能作为完整文件直接下载。'):playerInfo?.local?t('播放器正在使用浏览器内部媒体地址，未检测到直链。'):t('请播放视频几秒后重新打开插件，或检查网站访问权限。')
   }
   if(site==='YouTube') {
-    const notice=playerInfo?.notice || (state.ytPost?'检测到分段播放请求。':playerInfo?.size?'网页播放器 '+playerInfo.size+'。':'尚未确认完整媒体链接。')
-    $('#siteHint').textContent=notice+' 有权录制时可点下方「录制标签页」，自己的作品可在 Studio 导出。'
-    if(playerInfo?.notice && !items.length) $('#empty p').textContent='在原页完成验证后播放视频，再重新打开插件。'
+    const notice=t(playerInfo?.notice) || (state.ytPost?t('检测到分段播放请求。'):playerInfo?.size?t('网页播放器 ')+playerInfo.size+t('。'):t('尚未确认完整媒体链接。'))
+    $('#siteHint').textContent=notice+t(' 有权录制时可点下方「录制标签页」，自己的作品可在 Studio 导出。')
+    if(playerInfo?.notice && !items.length) $('#empty p').textContent=t('在原页完成验证后播放视频，再重新打开插件。')
   }
   $('#list').replaceChildren(...filtered.map(item=>{
     const el=$('#resource').content.firstElementChild.cloneNode(true)
@@ -218,32 +220,32 @@ function render() {
     get('h3').textContent=item.name
     get('h3').title=item.name
     const hls=item.kind==='hls'
-    get('p').textContent=[track?.label || (item.track?(item.kind==='audio'?'M4S 音轨':'M4S 分轨'):item.format.toUpperCase()),!hls && item.size && bytes(item.size),item.host].filter(Boolean).join('  ·  ')
+    get('p').textContent=[track ? t(track.label)+track.details : (item.track?(item.kind==='audio'?t('M4S 音轨'):t('M4S 分轨')):item.format.toUpperCase()),!hls && item.size && bytes(item.size),item.host].filter(Boolean).join('  ·  ')
     get('.copy').onclick=async ()=>{
-      try { await navigator.clipboard.writeText(item.url); toast('已复制媒体链接') }
-      catch { toast('复制失败，请保持弹窗在前台') }
+      try { await navigator.clipboard.writeText(item.url); toast(t('已复制媒体链接')) }
+      catch { toast(t('复制失败，请保持弹窗在前台')) }
     }
     const selected=active?.item.url===item.url
     el.classList.toggle('selected',selected)
     get('.preview').setAttribute('aria-expanded',String(selected))
     if(selected) {
-      get('.preview').textContent='收起'
-      get('.preview').title='关闭预览'
-      get('.preview').setAttribute('aria-label','收起')
+      get('.preview').textContent=t('收起')
+      get('.preview').title=t('关闭预览')
+      get('.preview').setAttribute('aria-label',t('收起'))
     }
     get('.preview').onclick=()=>preview(item)
     const merge=canMerge(item,site)
-    get('.save').textContent=item.partial?'片段':hls?'解析':merge?'合并':'下载'
-    if(item.partial) get('.save').title='仅捕获到播放片段，无法当成完整视频保存'
-    if(merge) get('.save').title='自动查找对应轨道并合并为有声 MP4'
+    get('.save').textContent=item.partial?t('片段'):hls?t('解析'):merge?t('合并'):t('下载')
+    if(item.partial) get('.save').title=t('仅捕获到播放片段，无法当成完整视频保存')
+    if(merge) get('.save').title=t('自动查找对应轨道并合并为有声 MP4')
     get('.save').onclick=async ()=>{
-      if (item.partial) return toast('仅捕获到播放片段，请使用 YouTube 官方下载入口')
+      if (item.partial) return toast(t('仅捕获到播放片段，请使用 YouTube 官方下载入口'))
       if (merge && selected && !$('#join').hidden && !$('#join').disabled) return $('#join').click()
       if (merge) return mergePage(item,tab.id,tab.title)
       if (hls) return open(item)
       try {
         await chrome.downloads.download({url:item.url,filename:filename(site && tab.title || item.name,item.format),conflictAction:'uniquify'})
-        toast('已加入浏览器下载记录')
+        toast(t('已加入浏览器下载记录'))
       } catch(e) {toast(e.message)}
     }
     return el
@@ -275,4 +277,10 @@ chrome.storage.session.onChanged.addListener(changes=>{
   }
 })
 state=(await chrome.storage.session.get(key))[key] || state
+window.addEventListener('streamsnap-language',()=>{
+  $('#pageMenu').hidden=true
+  $('#pageQuality').setAttribute('aria-expanded','false')
+  if(!/^https?:/.test(tab.url||'')) $('#host').textContent=t('当前标签页')
+  render()
+})
 render()

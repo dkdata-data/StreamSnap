@@ -10,6 +10,27 @@ import {detect,filename,httpURL,matchingCapture} from '../extension/media.js'
 import {trackResponse} from '../extension/track-fetch.js'
 import {protection,options,loginOrigin} from '../extension/access.js'
 import {resolveVideo} from '../extension/video-action.js'
+import {resolveLanguage} from '../extension/i18n.js'
+import {english} from '../extension/en.js'
+test('语言默认跟随浏览器，手动选择优先，未知语言回退英文',()=>{
+  for(const lang of ['zh','zh-CN','zh_Hans','zh-TW','zh-HK']) assert.equal(resolveLanguage('auto',lang),'zh-CN')
+  for(const lang of ['en','en-US','en-GB','fr-FR','ja','']) assert.equal(resolveLanguage(undefined,lang),'en')
+  assert.equal(resolveLanguage('zh-CN','en-US'),'zh-CN')
+  assert.equal(resolveLanguage('en','zh-CN'),'en')
+})
+test('双语界面和错误提示均有对应译文',()=>{
+  const extension=path.join(import.meta.dirname,'../extension')
+  const missing=[]
+  for(const file of fs.readdirSync(extension).filter(f=>/\.(js|html)$/.test(f) && f!=='en.js')){
+    const src=fs.readFileSync(path.join(extension,file),'utf8')
+    const pattern=file.endsWith('.html')? />([^<>]+)<|(?:title|placeholder|aria-label)="([^"]+)"/g : /(?:\bt\(|\bError\()'([^']+)'/g
+    for(const match of src.matchAll(pattern)){
+      const key=file.endsWith('.html')?(match[1] || match[2]).trim():match[1]
+      if(/[\u4e00-\u9fff]/.test(key) && !['简体中文','/ 流闪'].includes(key) && !english[key]) missing.push([file,key])
+    }
+  }
+  assert.deepEqual(missing,[])
+})
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'

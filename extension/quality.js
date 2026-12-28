@@ -1,3 +1,4 @@
+import {t} from './i18n.js'
 // Runs only in the active tab's isolated world. Use controls exposed by the page.
 export async function pageControls(request) {
   const visible=el=>el && el.getBoundingClientRect().width>0 && el.getBoundingClientRect().height>0
@@ -94,7 +95,7 @@ export async function pageControls(request) {
 
 export async function runOnTab(tabId,request) {
   const [result]=await chrome.scripting.executeScript({target:{tabId},func:pageControls,args:[request]})
-  if(!result?.result) throw Error('无法读取此页播放器')
+  if(!result?.result) throw Error(t('无法读取此页播放器'))
   return result.result
 }
 
@@ -111,11 +112,11 @@ export function qualityMenu(tabId) {
     box.hidden=false
     trigger.setAttribute('aria-expanded','true')
     list.replaceChildren()
-    message.textContent='正在读取原网页的画质菜单…'
+    message.textContent=t('正在读取原网页的画质菜单…')
     try{
       const {size,options}=await runOnTab(tabId,{action:'list'})
-      const now=size?'当前画面 '+size+'。':''
-      message.textContent=now+(options.length?'选择原网页播放器的画质。':'未识别到可切换选项，请在原播放器的设置中调整。')
+      const now=size?t('当前画面 ')+size+t('。'):''
+      message.textContent=now+(options.length?t('选择原网页播放器的画质。'):t('未识别到可切换选项，请在原播放器的设置中调整。'))
       for(const o of options){
         const button=document.createElement('button')
         button.classList.toggle('current',o.checked)
@@ -123,14 +124,14 @@ export function qualityMenu(tabId) {
         button.disabled=o.disabled
         button.onclick=async()=>{
           list.replaceChildren()
-          message.textContent='正在切换网页画质…'
+          message.textContent=t('正在切换网页画质…')
           try {
             const result=await runOnTab(tabId,{action:'pick',label:o.label})
-            message.textContent=result.applied?'已选择 '+o.label+'，实际画质以网页播放器为准。':'选项发生变化，请重新打开画质菜单。'
-          } catch {message.textContent='切换失败，请回到原网页调整。'}
+            message.textContent=result.applied?t('已选择 ')+o.label+t('，实际画质以网页播放器为准。'):t('选项发生变化，请重新打开画质菜单。')
+          } catch {message.textContent=t('切换失败，请回到原网页调整。')}
         }
         list.append(button)
       }
-    }catch{message.textContent='无法访问播放器，请在普通视频网页打开插件并检查站点权限。'}
+    }catch{message.textContent=t('无法访问播放器，请在普通视频网页打开插件并检查站点权限。')}
   }
 }

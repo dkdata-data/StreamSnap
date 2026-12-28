@@ -1,3 +1,4 @@
+import {t} from './i18n.js'
 import {httpURL} from './media.js'
 import {probe,choose,compatible,workId} from './tracks.js'
 
@@ -15,7 +16,7 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
   audio.hidden=true
   bar.append(audio)
   bar.hidden=false
-  message.textContent='正在匹配音轨…'
+  message.textContent=t('正在匹配音轨…')
   select.hidden=mute.hidden=volume.hidden=true
   let primary,chosen,scanning=false,again=false,blocked=false
   const known=new Map()
@@ -25,7 +26,7 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
     audio.volume=video.volume
     audio.muted=video.muted
     volume.value=String(video.muted?0:video.volume)
-    mute.textContent=blocked?'开启声音':video.muted || !video.volume?'取消静音':'静音'
+    mute.textContent=blocked?t('开启声音'):video.muted || !video.volume?t('取消静音'):t('静音')
   }
   function seek() {
     if(!chosen || !audio.readyState || !Number.isFinite(video.currentTime)) return
@@ -41,7 +42,7 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
       audio.play().catch(e=>{
         if(signal.aborted || atStart!==chosen || e.name==='AbortError') return
         blocked=true
-        label(e.name==='NotAllowedError'?'请点击开启声音':'音轨不可用')
+        label(e.name==='NotAllowedError'?t('请点击开启声音'):t('音轨不可用'))
         setVolume()
       })
     }
@@ -52,8 +53,8 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
   listen(video,'volumechange',setVolume)
   listen(audio,'loadedmetadata',seek)
   listen(audio,'canplay',follow)
-  listen(audio,'playing',()=>{if(chosen) label('音画同步 · '+chosen.audio.codec.toUpperCase())})
-  listen(audio,'error',()=>{if(chosen) label('音轨加载失败')})
+  listen(audio,'playing',()=>{if(chosen) label(t('音画同步 · ')+chosen.audio.codec.toUpperCase())})
+  listen(audio,'error',()=>{if(chosen) label(t('音轨加载失败'))})
   listen(mute,'click',()=>{
     video.muted=blocked || !video.volume?false:!video.muted
     if(!video.volume) video.volume=.8
@@ -80,7 +81,7 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
       audio.load()
       return
     }
-    label('已匹配音轨')
+    label(t('已匹配音轨'))
     audio.src=httpURL(row.item.url)
     setVolume()
     follow()
@@ -100,16 +101,16 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
     const sounds=rows.filter(row=>row.audio && !row.video)
     const match=chosen || sounds.find(r=>r.item.url===preferred) || choose(primary,sounds)
     select.hidden=sounds.length<2
-    select.replaceChildren(new Option('选择音轨',''),...sounds.map((r,i)=>new Option((i+1)+' · '+r.item.name,String(i))))
+    select.replaceChildren(new Option(t('选择音轨'),''),...sounds.map((r,i)=>new Option((i+1)+' · '+r.item.name,String(i))))
     select.onchange=()=>{
       const row=sounds[select.value]
       use(row)
-      if(!row) label('请选择音轨')
+      if(!row) label(t('请选择音轨'))
     }
     if(match) {
       select.value=String(sounds.indexOf(match))
       if(match!==chosen) use(match)
-    } else label(sounds.length?'有多条音轨':'未匹配到音轨，可返回原页继续播放')
+    } else label(sounds.length?t('有多条音轨'):t('未匹配到音轨，可返回原页继续播放'))
   }
   async function scan() {
     if(!primary?.video || signal.aborted) return
@@ -146,7 +147,7 @@ export function pairPreview(video,item,tabId,bar,quality,onQuality,preferred,onM
     if(primary.audio) {bar.hidden=true;onMatch(item)}
     return scan()
   }).catch(e=>{
-    label(e.message?.includes('HTTP 403')?'HTTP 403 · 请回原页刷新后重试':'无法读取分轨信息，请回原页刷新后重试')
+    label(e.message?.includes('HTTP 403')?t('HTTP 403 · 请回原页刷新后重试'):t('无法读取分轨信息，请回原页刷新后重试'))
   })
   return {
     selected:()=>chosen?.item.url,

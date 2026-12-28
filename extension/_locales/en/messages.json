@@ -1,0 +1,5 @@
+{
+  "extensionName": {"message":"StreamSnap"},
+  "description": {"message":"Find and preview video, audio and M3U8 playlists, merge tracks and record the current tab. Media stays on your device."},
+  "actionTitle": {"message":"StreamSnap · Media on this tab"}
+}

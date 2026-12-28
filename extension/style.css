@@ -113,7 +113,21 @@ article:last-child{border-bottom:0}
 .wave:after{transform:scaleX(-1)}
 #empty h2{font-size:15px;margin:8px 0 5px}
 #empty p,footer{font-size:12px;color:var(--muted)}
-footer{padding:9px 17px 9px 20px;border-top:1px solid var(--line);background:#fdfafd;gap:12px}
+footer{padding:8px 13px 8px 16px;border-top:1px solid var(--line);background:#fdfafd;gap:8px}
+.popup .language{position:relative;display:flex;align-items:center;flex:none;color:var(--brand)}
+.language svg{position:absolute;left:8px;width:16px;fill:none;stroke:currentColor;stroke-width:1.7;pointer-events:none}
+#language{width:134px;cursor:pointer;font-size:12px;font-weight:500;margin:0;padding:5px 2px 5px 27px;border-radius:8px;color:inherit}
+#language:hover{border-color:var(--brand)}
+html:lang(en) header small{display:none}
+html:lang(en) header strong{font-weight:750}
+html:lang(en) .popup header{gap:5px;padding-inline:12px}
+html:lang(en) .viewerBar #join{padding-inline:8px}
+html:lang(en) .viewerBar .quality{max-width:90px}
+html:lang(en) .viewerBar:has(#join:not([hidden])) #expand{font-size:0;gap:0}
+html:lang(en) .popup .pair input{width:62px}
+html:lang(en) .popup .pair select{max-width:102px}
+html:lang(en) .popup .save{padding-inline:10px}
+html:lang(en) .studio header{gap:7px}
 footer button{padding:5px}
 #record{flex-shrink:0;color:#81136e;font-weight:600;font-variant-numeric:tabular-nums}
 #record i{width:9px;height:9px;background:#e84053;border-radius:50%}

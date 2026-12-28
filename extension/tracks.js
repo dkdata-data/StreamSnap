@@ -1,3 +1,4 @@
+import {t} from './i18n.js'
 import {
   Input, MP4, MP3, BlobSource, UrlSource, Output, Mp4OutputFormat, StreamTarget,
   EncodedPacketSink, EncodedAudioPacketSource, EncodedVideoPacketSource
@@ -43,8 +44,11 @@ async function describe(track,kind) {
   let duration=await track.getDurationFromMetadata()
   if(!duration || !Number.isFinite(duration)) duration=await track.computeDuration()
   if(!Number.isFinite(duration) || duration<=0) throw Error('未找到完整媒体时长，请选择完整轨道。')
-  const details=kind==='video'? (await track.getCodedWidth())+' × '+(await track.getCodedHeight()) : (await track.getNumberOfChannels())+' 声道'
-  return {codec,duration,details}
+  if(kind==='audio') {
+    const channels=await track.getNumberOfChannels()
+    return {codec,duration,channels,details:channels+t(' 声道')}
+  }
+  return {codec,duration,details:(await track.getCodedWidth())+' × '+(await track.getCodedHeight())}
 }
 
 export async function probe(item,signal) {

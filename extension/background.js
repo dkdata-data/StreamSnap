@@ -1,6 +1,17 @@
 import {detect} from './media.js'
 import {handleRecording,updateBadge} from './recording.js'
 import {videoRequest} from './video-action.js'
+import {readLanguage,t} from './i18n.js'
+// Keep worker listeners synchronous. Only wait for the preference when
+// serving a localized action, never when registering an extension event.
+async function syncLanguage() {
+  await readLanguage()
+  await chrome.action.setTitle({title:t('StreamSnap / 流闪 · 当前页媒体')})
+}
+let languageReady=syncLanguage()
+chrome.storage.local.onChanged.addListener(changes=>{
+  if(changes.language) languageReady=syncLanguage()
+})
 const session = chrome.storage.session
 const queue = new Map()
 const notify=id=>chrome.tabs.sendMessage(id,{target:'video-buttons'}).catch(()=>{})
@@ -75,7 +86,7 @@ chrome.webRequest.onBeforeRequest.addListener(d=>{
 chrome.tabs.onRemoved.addListener(id=>update(id,()=>null))
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(message.target==='video-action') {
-    videoRequest(message,sender).then(reply,()=>reply({error:'操作失败，请刷新后再试'}))
+    languageReady.then(()=>videoRequest(message,sender)).then(reply,()=>reply({error:t('操作失败，请刷新后再试')}))
     return true
   }
   if(message.target==='recording') return handleRecording(message,sender,reply)

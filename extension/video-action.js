@@ -1,4 +1,5 @@
 import {canMerge,filename,httpURL,mergePage,platform,workId} from './media.js'
+import {t} from './i18n.js'
 
 // Only previously observed requests from the player's own document are eligible.
 export function resolveVideo(state,sender,video) {
@@ -44,7 +45,11 @@ export async function videoRequest(message,sender) {
   const match=resolveVideo(state,sender,message.video)
   if(!match) return {}
   const {item,action,site,inline}=match
-  if(message.op==='check') return {action,id:item.observedId}
+  if(message.op==='check') {
+    const label=t({download:'下载视频',merge:'合并下载',playlist:'选择画质并下载'}[action])
+    return {action,id:item.observedId,label,accessible:t('流闪 · ')+label,
+      busy:t('正在处理…'),changed:t('视频已变化，请重试'),retry:t('请刷新网页后重试')}
+  }
   if(message.op!=='save' || !item.observedId || message.id!==item.observedId) return {}
   const title=tab.title || item.name
   if(action==='merge') {
@@ -58,5 +63,5 @@ export async function videoRequest(message,sender) {
     const name=site && message.video.single?title:item.name
     await chrome.downloads.download({url:httpURL(item.url),filename:filename(name,item.format),conflictAction:'uniquify'})
   }
-  return {action}
+  return {action,notice:t({download:'已加入下载',merge:'已打开合并页',playlist:'已打开画质选择'}[action])}
 }

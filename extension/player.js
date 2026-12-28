@@ -1,9 +1,10 @@
+import {t} from './i18n.js'
 import {httpURL,mergePage} from './media.js'
 import {options} from './access.js'
 
 export function attachHls(video,url,origin,onFailure) {
   const Hls=globalThis.Hls
-  if(!Hls?.isSupported()) throw Error('当前浏览器不支持 HLS 预览')
+  if(!Hls?.isSupported()) throw Error(t('当前浏览器不支持 HLS 预览'))
   let player,select,level=-1
   function load(position=-1) {
     const instance=player=new Hls({
@@ -14,13 +15,13 @@ export function attachHls(video,url,origin,onFailure) {
     instance.on(Hls.Events.ERROR,(_,err)=>{
       if(!err.fatal || instance!==player) return
       const code=err.response?.code
-      onFailure(code===401 || code===403?'请在工作台检查登录态或链接权限':'播放失败，请检查链接、编码和授权 · '+err.details)
+      onFailure(code===401 || code===403?t('请在工作台检查登录态或链接权限'):t('播放失败，请检查链接、编码和授权 · ')+err.details)
     })
     instance.on(Hls.Events.MANIFEST_PARSED,()=>{
       if(instance!==player) return
       if(select && instance.levels.length>1) {
         const names=instance.levels.map(l=>l.height?l.height+'p':Math.round(l.bitrate/1000)+' kbps')
-        select.replaceChildren(new Option('自动','-1'),...names.map((name,i)=>
+        select.replaceChildren(new Option(t('自动'),'-1'),...names.map((name,i)=>
           new Option(names.indexOf(name)!==names.lastIndexOf(name)?name+' · '+Math.round(instance.levels[i].bitrate/1000)+'k':name,String(i))))
         if(level>=names.length) level=-1
         select.hidden=false
@@ -61,7 +62,7 @@ export function mediaInfo(video) {
   const seconds=Math.floor(video.duration)
   const time=Number.isFinite(seconds) ? [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
     .slice(seconds>=3600?0:1).map(v=>String(v).padStart(2,'0')).join(':') : ''
-  return [video.videoWidth?video.videoWidth+' × '+video.videoHeight:'音频',time].filter(Boolean).join(' · ')
+  return [video.videoWidth?video.videoWidth+' × '+video.videoHeight:t('音频'),time].filter(Boolean).join(' · ')
 }
 
 export function previewQuality(hls,select,initial=-1) {
@@ -78,8 +79,8 @@ export function startPair(video,item,tabId,onQuality,preferred,title,onTracks) {
     sound=track
     join.hidden=track===null || !!item.partial
     join.disabled=busy || !track
-    join.querySelector('span').textContent=track===item?'下载 MP4':'合并下载'
-    join.title=track?'保存有声 MP4 · '+track.name:'匹配音轨后可下载'
+    join.querySelector('span').textContent=track===item?t('下载 MP4'):t('合并下载')
+    join.title=track?t('保存有声 MP4 · ')+track.name:t('匹配音轨后可下载')
   }
   onMatch()
   join.onclick=async()=>{
@@ -91,7 +92,7 @@ export function startPair(video,item,tabId,onQuality,preferred,title,onTracks) {
     } catch {
       if(!closed) {
         bar.hidden=false
-        bar.querySelector('.pairState').textContent='打开合并页失败，请重试'
+        bar.querySelector('.pairState').textContent=t('打开合并页失败，请重试')
       }
     } finally {
       busy=false

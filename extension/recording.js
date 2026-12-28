@@ -1,4 +1,5 @@
 import {filename} from './media.js'
+import {t} from './i18n.js'
 const session=chrome.storage.session
 const offscreenURL=chrome.runtime.getURL('recorder.html')
 const popupURL=chrome.runtime.getURL('popup.html')
@@ -87,7 +88,7 @@ async function start({tabId,autoEnd}) {
     if(closing) await closing
     const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true})
     if(!tab || tab.id!==tabId || !/^https?:/.test(tab.url||'')) throw Error('请在要录制的网页重新打开扩展。')
-    c={token:crypto.randomUUID(),tabId,phase:'starting',title:tab.title||'流闪',elapsed:0}
+    c={token:crypto.randomUUID(),tabId,phase:'starting',title:tab.title||t('流闪'),elapsed:0}
     await write(c)
     const [check]=await chrome.scripting.executeScript({target:{tabId},func:watchPlayingVideo,args:[c.token,autoEnd]})
     if(!check || check.result) throw Error(check?.result||'无法确认播放状态。')
@@ -136,7 +137,7 @@ async function handle(msg,sender) {
       try {
         const url=msg.url
         if(!url.startsWith('blob:'+chrome.runtime.getURL(''))) throw Error('invalid blob')
-        const name=filename(c.title+' - 录制',msg.ext)
+        const name=filename(c.title+t(' - 录制'),msg.ext)
         const id=await chrome.downloads.download({url,filename:name,conflictAction:'uniquify'})
         await write({...c,phase:'saving',downloadId:id})
         const [result]=await chrome.downloads.search({id})
