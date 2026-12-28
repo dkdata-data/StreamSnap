@@ -38,3 +38,51 @@ for (const mode of ['split','fragmented','both']) test('音画合并并实际解
   assert.ok(stats.some(byte=>byte!==0))
   execFileSync('ffmpeg',['-v','error','-xerror','-i',out,'-f','null','-'])
 })
+
+test('取消正在预读的分轨，关闭输入并保留 AbortError',async t=>{
+  const tracks=['video','audio'].map(k=>fs.readFileSync(path.join(dir,'frag-'+k+'-only.m4s')))
+  const wait=ms=>new Promise(r=>setTimeout(r,ms))
+  const streams=[]
+  let duringMerge=false
+  const prefetch=new AbortController()
+  t.mock.method(globalThis,'fetch',async(url,{headers,signal})=>{
+    const data=tracks[Number(new URL(url).pathname.slice(1))]
+    const start=Number(new Headers(headers).get('range').match(/\d+/)[0])
+    let pos=start
+    streams.push(signal)
+    const body=new ReadableStream({
+      async pull(controller) {
+        if(duringMerge && !prefetch.signal.aborted && data===tracks[0] && pos===16384) setTimeout(()=>prefetch.abort(),0)
+        if(duringMerge) await wait(4)
+        signal.throwIfAborted()
+        if(pos>=data.length) return controller.close()
+        controller.enqueue(data.subarray(pos,pos+16384))
+        pos+=16384
+      }
+    })
+    return new Response(body,{status:206,headers:{
+      'Content-Range':'bytes '+start+'-'+(data.length-1)+'/'+data.length,
+      'Content-Length':String(data.length-start)
+    }})
+  })
+  const input=tracks.map((_,i)=>({url:'https://fixture.invalid/'+i}))
+  const rows=await Promise.all(input.map(item=>probe(item,signal)))
+  duringMerge=true
+  streams.length=0
+  // Once the video metadata has been read the reader is prefetching with
+  // no pending consumer. Cancel before the second chunk arrives.
+  await assert.rejects(combine(...rows,{write(){}},prefetch.signal,()=>{}),{name:'AbortError'})
+  assert.ok(streams.length>=1 && streams.every(s=>s.aborted))
+  streams.length=0
+  const cancel=new AbortController()
+  let progress=0
+  await assert.rejects(combine(...rows,{write(){}},cancel.signal,fraction=>{
+    progress=fraction
+    cancel.abort()
+  }),{name:'AbortError'})
+  assert.ok(progress>0 && progress<1)
+  assert.ok(streams.length>=2 && streams.every(s=>s.aborted))
+  // Leave time for the pending pulls to settle. node:test fails on any
+  // unhandled rejections, including those outside the main combine promise.
+  await wait(25)
+})

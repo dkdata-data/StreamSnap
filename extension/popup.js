@@ -2,10 +2,16 @@ import {t,initLanguage} from './i18n.js'
 import {bytes, filename, platform, httpURL, canMerge, mergePage} from './media.js'
 import {attachHls,mediaInfo,previewQuality,startPair} from './player.js'
 import {qualityMenu,runOnTab} from './quality.js'
+import {installDialog,muxPanel} from './mux-panel.js'
+import {settings,pills} from './popup-controls.js'
 import {recordPanel} from './record-panel.js'
+installDialog()
 await initLanguage()
 const $ = selector=>document.querySelector(selector)
 const paths={
+  monitor:'M3 4h18v13H3zM12 17v4m-5 0h10',
+  back:'M15 5l-7 7 7 7',
+  settings:'M9.6 3l.6-1h3.6l.6 2 2.2 1.2 2-.5 2 3.3-1.4 1.7v3.9l1.5 1.9-2 3.4-2.2-.6-2.1 1.3-.6 2.4h-3.6l-.6-2.4-2.1-1.3-2.2.6-2-3.4 1.5-1.9V9.7L3.4 8l2-3.3 2 .5L9.6 4zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
   download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   refresh:'M20 10a8 8 0 1 0-1 6M20 4v6h-6',
   trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
@@ -34,6 +40,9 @@ for(const root of [document,$('#resource').content]) {
 const [tab]=await chrome.tabs.query({currentWindow:true,active:true})
 const key='tab:'+tab.id
 const site=platform(tab.url)
+pills()
+await settings()
+muxPanel(toast)
 recordPanel(tab,()=>{closePlayer();render()})
 let playerInfo
 qualityMenu(tab.id)
@@ -195,19 +204,22 @@ function render() {
   $('#pause').title=paused?t('继续监听当前页'):t('暂停监听当前页')
   $('#clear').disabled=!items.length
   $('#count').textContent=items.length
+  for(const button of document.querySelectorAll('[data-kind]:not([data-kind=all])')) {
+    button.querySelector('b').textContent=items.filter(i=>(verified.get(i.url)?.kind||i.kind)===button.dataset.kind).length
+  }
   const query=$('#search').value.trim().toLowerCase()
   const filtered=items.filter(i=>(kind==='all'||kind===(verified.get(i.url)?.kind || i.kind)) && (i.name+' '+i.host).toLowerCase().includes(query))
   if(active && !filtered.some(item=>item.url===active.item.url)) closePlayer()
   $('#empty').hidden=!!filtered.length
   $('#empty h2').textContent=items.length?t('没有匹配的媒体'):paused?t('已暂停监听'):t('等待网页播放媒体')
-  $('#empty p').textContent=items.length?t('换个分类或搜索词试试'):paused?t('点击右上角「已暂停」恢复监听'):t('在网页中播放视频或音乐，已在播放时可刷新网页')
+  $('#empty p').textContent=items.length?t('换个分类或搜索词试试'):paused?t('点击「已暂停」恢复监听'):t('在网页中播放视频或音乐，已在播放时可刷新网页')
   if(site==='YouTube' && !paused && !items.length) {
     $('#empty h2').textContent=playerInfo?.found?t('已检测到播放器 ')+playerInfo.size:t('尚未发现完整媒体地址')
     $('#empty p').textContent=state.ytPost?t('已检测到 POST 播放请求，不能作为完整文件直接下载。'):playerInfo?.local?t('播放器正在使用浏览器内部媒体地址，未检测到直链。'):t('请播放视频几秒后重新打开插件，或检查网站访问权限。')
   }
   if(site==='YouTube') {
     const notice=t(playerInfo?.notice) || (state.ytPost?t('检测到分段播放请求。'):playerInfo?.size?t('网页播放器 ')+playerInfo.size+t('。'):t('尚未确认完整媒体链接。'))
-    $('#siteHint').textContent=notice+t(' 有权录制时可点下方「录制标签页」，自己的作品可在 Studio 导出。')
+    $('#siteHint').textContent=notice+t(' 有权录制时可点上方「录制」，自己的作品可在 Studio 导出。')
     if(playerInfo?.notice && !items.length) $('#empty p').textContent=t('在原页完成验证后播放视频，再重新打开插件。')
   }
   $('#list').replaceChildren(...filtered.map(item=>{
@@ -278,8 +290,7 @@ chrome.storage.session.onChanged.addListener(changes=>{
 })
 state=(await chrome.storage.session.get(key))[key] || state
 window.addEventListener('streamsnap-language',()=>{
-  $('#pageMenu').hidden=true
-  $('#pageQuality').setAttribute('aria-expanded','false')
+
   if(!/^https?:/.test(tab.url||'')) $('#host').textContent=t('当前标签页')
   render()
 })

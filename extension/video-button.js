@@ -4,8 +4,22 @@
   const protectedVideos=new WeakSet()
   const controller=new AbortController()
   const {signal}=controller
-  let frame,refresh
-  const listen=(node,event,fn)=>node.addEventListener(event,fn,{capture:true,passive:true,signal})
+  let frame,refresh,pointer
+  let prefs=StreamSnapButton.defaults
+  let ready=false
+  function configure(value) {
+    ready=true
+    prefs={...StreamSnapButton.defaults,...value}
+    for(const p of players.values()) {
+      if(!prefs.enabled) remove(p)
+      else if(p.host) StreamSnapButton.style(p.host,p.button,prefs)
+    }
+    schedule(true)
+  }
+  chrome.storage.local.get('ui').then(({ui})=>{if(!ready) configure(ui)})
+  listen(document,'pointermove',e=>{pointer={x:e.clientX,y:e.clientY,touch:e.pointerType==='touch'};schedule(false)})
+  listen(document,'pointerout',e=>{if(!e.relatedTarget){pointer=null;schedule(false)}})
+  function listen(node,event,fn){node.addEventListener(event,fn,{capture:true,passive:true,signal})}
   const visible=new IntersectionObserver(entries=>{
     for(const e of entries) {
       const p=players.get(e.target)
@@ -49,35 +63,31 @@
     const host=p.host
     if(!host) return
     const v=p.video, r=v.getBoundingClientRect(), full=document.fullscreenElement
-    const show=p.visible && r.width>=56 && r.height>=56 && r.top>=-5 && r.top<innerHeight-38 &&
-      r.right>=38 && r.right<=innerWidth+5 && (!full || (full!==v && full.contains(v))) &&
+    const {size,corner}=prefs
+    const x=corner.endsWith('l')?r.left+9:r.right-size-9
+    const y=corner.startsWith('t')?r.top+9:r.bottom-size-9
+    const hovering=pointer && pointer.x>=r.left && pointer.x<=r.right && pointer.y>=r.top && pointer.y<=r.bottom
+    const show=prefs.enabled && !full && p.visible && r.width>=size+18 && r.height>=size+18 &&
+      x>=0 && y>=0 && x+size<=innerWidth && y+size<=innerHeight &&
       v.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})
     host.style.setProperty('display',show?'block':'none','important')
     if(!show) return
-    const parent=full || document.documentElement
-    if(host.parentNode!==parent) parent.append(host)
-    host.style.setProperty('top',Math.round(r.top+9)+'px','important')
-    host.style.setProperty('left',Math.round(r.right-43)+'px','important')
+    const on=prefs.display==='always' || hovering || pointer?.touch || p.button.disabled || host===document.activeElement
+    host.style.setProperty('opacity',on?'1':'0','important')
+    host.style.setProperty('pointer-events',on?'auto':'none','important')
+    if(host.parentNode!==document.documentElement) document.documentElement.append(host)
+    host.style.setProperty('top',Math.round(y)+'px','important')
+    host.style.setProperty('left',Math.round(x)+'px','important')
   }
   function build(p) {
     const host=p.host=document.createElement('div')
     host.setAttribute('data-streamsnap','')
-    host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;width:34px!important;height:34px!important;isolation:isolate!important;'
+    host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;transition:opacity .16s!important;isolation:isolate!important;'
     const root=host.attachShadow({mode:'closed'})
-    root.innerHTML=`<style>
-      button{box-sizing:border-box;display:grid;place-items:center;width:34px;height:34px;cursor:pointer;
-        border:1px solid #ffffff85;border-radius:11px;background:linear-gradient(135deg,#4c0a6c,#a00e72 57%,#e60e4f);
-        box-shadow:0 2px 8px #18062050;color:white;opacity:.87;padding:0}
-      button:hover,button:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:1px}
-      button:disabled{cursor:wait}
-      span{display:none;position:absolute;top:40px;right:0;padding:6px 10px;color:#fff;background:#210925ed;
-        border-radius:8px;font:12px/1.5 "Microsoft YaHei UI",sans-serif;white-space:nowrap;pointer-events:none}
-      button:is(:hover,:focus-visible,:disabled)+span{display:block}
-    </style>
-    <button type="button"><svg width="21" height="21" viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button><span role="status"></span>`
+    root.innerHTML=StreamSnapButton.template
     const button=p.button=root.querySelector('button'), note=p.note=root.querySelector('span')
+    StreamSnapButton.style(host,button,prefs)
+    button.onfocus=button.onblur=()=>schedule(false)
     for(const type of ['pointerdown','pointerup','mousedown','mouseup','dblclick'])
       button.addEventListener(type,e=>e.stopPropagation())
     button.onclick=async e=>{
@@ -91,6 +101,9 @@
       note.textContent=match.busy
       try {
         const result=await send('save',video,p.match.id)
+        if(result?.action==='merge' && !result.error) {
+          if(button.matches('.ok,.failed,.busy')) return
+        }
         note.textContent=result?.error || result?.notice || match.changed
       } catch {note.textContent=match.retry}
       p.timer=setTimeout(()=>{
@@ -102,12 +115,12 @@
   async function check(p) {
     const video=describe(p.video)
     const turn=p.turn=Symbol()
-    if(!video || !p.visible) {remove(p);return}
+    if(!ready || !prefs.enabled || !video || !p.visible) {remove(p);return}
     if(p.src!==video.src) remove(p)
     p.src=video.src
     try {
       const result=await send('check',video)
-      if(turn!==p.turn || !p.video.isConnected || p.video.currentSrc!==p.src) return
+      if(!prefs.enabled || turn!==p.turn || !p.video.isConnected || p.video.currentSrc!==p.src) return
       if(!result?.action || !result.id) {remove(p);return}
       p.match=result
       if(!p.host) build(p)
@@ -169,6 +182,30 @@
   listen(window,'resize',()=>schedule(false))
   listen(window,'pageshow',()=>schedule(true))
   listen(document,'fullscreenchange',()=>schedule(false))
-  chrome.runtime.onMessage.addListener(msg=>{if(msg.target==='video-buttons') schedule(true)})
-  chrome.storage.local.onChanged.addListener(changes=>{if(changes.language) schedule(true)})
+  chrome.runtime.onMessage.addListener(msg=>{
+    if(msg.target==='video-buttons') schedule(true)
+    if(msg.target!=='mux-indicator') return
+    for(const p of players.values()) {
+      if(!p.host || p.match?.id!==msg.id) continue
+      const button=p.button
+      clearTimeout(p.timer)
+      const done=msg.phase==='complete', failed=msg.phase==='error', cancelled=msg.phase==='cancelled'
+      button.disabled=true
+      button.classList.toggle('busy',!done && !failed && !cancelled)
+      button.classList.toggle('ok',done)
+      button.classList.toggle('failed',failed)
+      button.style.setProperty('--progress',Math.max(3,msg.percent)+'%')
+      p.note.textContent=msg.label
+      if(done || failed) button.querySelector('path').setAttribute('d',done?'M4 12l5 5L20 6':'M12 4v10m0 5v1')
+      // Recover even if Chrome interrupts a worker between progress events.
+      p.timer=setTimeout(()=>{
+        button.disabled=false
+        button.classList.remove('ok','failed','busy')
+        button.querySelector('path').setAttribute('d','M12 3v12m-6-6 6 6 6-6M5 21h14')
+        schedule(true)
+      },done || failed || cancelled?2000:30000)
+      schedule(false)
+    }
+  })
+  chrome.storage.local.onChanged.addListener(changes=>{if(changes.ui) configure(changes.ui.newValue);if(changes.language) schedule(true)})
 })()

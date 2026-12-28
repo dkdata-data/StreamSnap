@@ -1,4 +1,4 @@
-import {canMerge,filename,httpURL,mergePage,platform,workId} from './media.js'
+import {canMerge,filename,httpURL,platform,workId} from './media.js'
 import {t} from './i18n.js'
 
 // Only previously observed requests from the player's own document are eligible.
@@ -36,7 +36,7 @@ export function resolveVideo(state,sender,video) {
   return {item,action,site,inline}
 }
 
-export async function videoRequest(message,sender) {
+export async function videoRequest(message,sender,startMux) {
   const tab=sender.tab
   if(!Number.isInteger(tab?.id) || sender.id!==chrome.runtime.id || !/^https?:/.test(sender.url)) return {}
   const key='tab:'+tab.id
@@ -53,7 +53,8 @@ export async function videoRequest(message,sender) {
   if(message.op!=='save' || !item.observedId || message.id!==item.observedId) return {}
   const title=tab.title || item.name
   if(action==='merge') {
-    await mergePage(item,tab.id,title,null,inline)
+    const result=await startMux({item,sourceId:tab.id,title,inline})
+    if(!result.ok) return {error:t(result.error)}
   } else if(action==='playlist') {
     const id=crypto.randomUUID()
     await chrome.storage.session.set({[id]:{...item,title,site,sourceId:tab.id}})
@@ -63,5 +64,5 @@ export async function videoRequest(message,sender) {
     const name=site && message.video.single?title:item.name
     await chrome.downloads.download({url:httpURL(item.url),filename:filename(name,item.format),conflictAction:'uniquify'})
   }
-  return {action,notice:t({download:'已加入下载',merge:'已打开合并页',playlist:'已打开画质选择'}[action])}
+  return {action,notice:t({download:'已加入下载',merge:'已开始后台合并',playlist:'已打开画质选择'}[action])}
 }

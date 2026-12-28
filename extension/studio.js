@@ -3,7 +3,10 @@ import {httpURL,filename,bytes,canMerge} from './media.js'
 import {load,transfer} from './hls.js'
 import {loginOrigin} from './access.js'
 import {attachHls,mediaInfo,previewQuality,startPair} from './player.js'
+import {installDialog,muxPanel} from './mux-panel.js'
+installDialog()
 await initLanguage()
+muxPanel(message=>status(message,true))
 const $=s=>document.querySelector(s)
 const video=$('video')
 const id=location.hash.slice(1)

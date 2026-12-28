@@ -2,6 +2,7 @@
 // views can open this port. Browser CORS and the page's referrer policy apply.
 chrome.runtime.onConnect.addListener(port=>{
   if(port.name!=='streamsnap-track' || port.sender?.id!==chrome.runtime.id ||
+    !(!port.sender.tab && (!port.sender.url || port.sender.url===chrome.runtime.getURL('background.js'))) &&
     !['merge','popup','studio'].some(page=>port.sender.url?.split('#')[0]===chrome.runtime.getURL(page+'.html'))) return
   const abort=new AbortController()
   port.onDisconnect.addListener(()=>abort.abort())

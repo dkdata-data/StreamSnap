@@ -3,25 +3,42 @@
 <meta charset="utf-8">
 <title>StreamSnap / 流闪 · 当前页媒体</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="popup.css">
 <body class="popup">
 <header>
   <img src="128.png" width="34" alt=""><strong>StreamSnap <small>/ 流闪</small></strong>
   <span class="spacer"></span>
-  <button id="pageQuality" class="link">网页画质 ▾</button>
-  <button id="refreshPage" class="link" title="刷新当前网页，重新捕获媒体" data-icon="refresh">刷新</button>
-  <button id="pause" class="live"><i></i><span>监听中</span></button>
-  <button class="square" id="clear" title="清空当前列表" aria-label="清空当前列表" data-icon="trash"></button>
+  <button id="refreshPage" class="square" title="刷新当前网页，重新捕获媒体" aria-label="刷新" data-icon="refresh"></button>
+  <button id="settings" class="square" title="设置" aria-label="设置" data-icon="settings"></button>
 </header>
 <main>
-  <section id="pageMenu" hidden>
-    <p id="pageMessage" role="status"></p><div id="pageOptions"></div>
-  </section>
-  <div class="heading"><h1>当前页媒体 <b id="count">0</b></h1><span class="spacer"></span><button id="local" class="link">本地合并</button><button id="manual" class="link" data-icon="plus">粘贴清单</button></div>
+  <div class="pills">
+    <div class="pill">
+      <button id="pageQuality" aria-controls="pageMenu" aria-expanded="false" data-icon="monitor"><strong>画质</strong><span>—</span></button>
+      <section id="pageMenu" hidden>
+        <p id="pageMessage" role="status"></p><div id="pageOptions"></div>
+      </section>
+    </div>
+    <div class="pill">
+      <button id="record" aria-controls="capture" aria-expanded="false"><i></i><strong>录制</strong><span>未开始</span></button>
+      <section id="capture" hidden>
+        <strong id="clock">00:00:00</strong>
+        <div id="captureOptions">
+          <label>声音<input id="recordSound" type="checkbox" checked></label>
+          <label>帧率<select id="fps"><option>24 FPS</option><option selected>30 FPS</option><option>60 FPS</option></select></label>
+          <label>结束时保存<input id="finishAtEnd" type="checkbox" checked></label>
+        </div>
+        <p id="captureInfo" role="status"></p>
+        <button id="visitRecord" hidden>查看下载</button><button id="captureAction" class="primary">开始录制</button>
+      </section>
+    </div>
+  </div>
+  <button id="muxSummary" hidden></button>
   <nav>
-    <button data-kind="all" class="active">全部</button>
-    <button data-kind="hls">M3U8 / MPD</button>
-    <button data-kind="video">视频</button>
-    <button data-kind="audio">音频</button>
+    <button data-kind="all" class="active">全部<b id="count">0</b></button>
+    <button data-kind="video">视频<b></b></button>
+    <button data-kind="audio">音频<b></b></button>
+    <button data-kind="hls" title="M3U8 / MPD">HLS<b></b></button>
     <span class="spacer"></span>
     <button class="square" id="toggle" data-icon="search" aria-label="搜索" title="搜索"></button>
   </nav>
@@ -54,25 +71,54 @@
   </div>
 </main>
 <footer>
-  <label class="language">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-    <select id="language" aria-label="界面语言" title="界面语言">
+  <button id="pause" class="live"><i></i><span>监听中</span></button>
+  <span id="host"></span><span class="spacer"></span>
+  <button id="local" class="link">本地合并</button>
+  <button id="manual" class="link">粘贴清单</button>
+  <button id="downloads" class="square" data-icon="folder" title="下载记录" aria-label="下载记录"></button>
+  <button class="square" id="clear" title="清空当前列表" aria-label="清空当前列表" data-icon="trash"></button>
+</footer>
+<section id="preferences" hidden>
+  <div class="prefTitle"><button id="back" class="square" data-icon="back" aria-label="返回"></button><h1>设置</h1><h1 hidden>自定义外观</h1></div>
+  <div id="general">
+    <h2>通用</h2>
+    <div class="group">
+      <label>界面语言<select id="language" aria-label="界面语言" title="界面语言">
       <option value="auto">跟随 Chrome</option>
       <option value="zh-CN" lang="zh-CN">简体中文</option>
       <option value="en" lang="en">English</option>
-    </select>
-  </label>
-  <span id="host"></span><span class="spacer"></span>
-  <button id="record" aria-controls="capture"><i></i><span>录制标签页</span></button><button id="downloads" data-icon="folder">下载记录</button>
-</footer>
-<dialog id="capture">
-  <div class="heading"><h2>录制当前标签页</h2><button class="square" id="dismissCapture" aria-label="关闭录制面板" data-icon="close"></button></div>
-  <p id="captureInfo" role="status"></p>
-  <div id="captureOptions">
-    <label><input type="checkbox" id="finishAtEnd" checked> 视频结束时自动保存</label>
-    <p>仅限有权录制的未受保护内容。会录下整个标签页的画面和声音，包括广告、评论和通知。不会录制麦克风或其他标签页。</p>
+    </select></label>
+      <label>外观<select id="theme" data-ui><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+    </div>
+    <h2>网页下载按钮</h2>
+    <div class="group">
+      <label>显示下载按钮<input type="checkbox" id="enabled" data-ui></label>
+      <label>显示方式<select id="display" data-ui><option value="hover">悬停显示</option><option value="always">始终显示</option></select></label>
+      <label>按钮位置<select id="corner" data-ui><option value="tr">右上角</option><option value="tl">左上角</option><option value="br">右下角</option><option value="bl">左下角</option></select></label>
+      <button id="custom">自定义外观</button>
+    </div>
+    <h2>关于</h2>
+    <div class="group">
+      <div>StreamSnap <span id="version"></span></div>
+      <button id="github">GitHub</button><button id="feedback">意见反馈</button>
+    </div>
+    <button class="reset" id="restore">恢复默认设置</button>
   </div>
-  <div class="actions"><button id="visitRecord" hidden>查看下载</button><button id="captureAction" class="primary">开始录制</button></div>
+  <div id="appearance" hidden>
+    <div id="sample"><div></div></div>
+    <p>悬停在按钮上预览效果</p>
+    <div class="group sliders">
+      <label>按钮大小<input data-ui id="size" type="range" min="24" max="40" step="4"><output for="size"></output></label>
+      <label>背景透明度<input data-ui id="transparency" type="range" min="0" max="100"><output for="transparency"></output></label>
+      <label>磨砂玻璃效果<input data-ui id="blur" type="checkbox"></label>
+      <label>悬停渐变动画<input data-ui id="animate" type="checkbox"></label>
+    </div>
+    <button class="reset" id="resetStyle">重置外观</button>
+  </div>
+</section>
+<dialog id="confirmReset">
+  <h2>恢复默认设置？</h2><p>语言、主题和网页下载按钮将恢复默认设置。</p>
+  <form method="dialog"><button value="cancel" autofocus>取消</button><button value="reset" class="primary">恢复默认设置</button></form>
 </dialog>
 <template id="resource">
   <article>
@@ -84,6 +130,7 @@
   </article>
 </template>
 <div role="status" id="toast" hidden></div>
+<script src="button-style.js"></script>
 <script src="vendor/hls/hls.min.js"></script>
 <script type="module" src="popup.js"></script>
 </body></html>

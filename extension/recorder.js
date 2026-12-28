@@ -1,13 +1,16 @@
 import {createRecorder} from './record-engine.js'
+import './mux-engine.js'
 let job
-async function handle({op,token,streamId}) {
+async function handle({op,token,streamId,fps,sound}) {
   if(op==='start') {
     if(job) throw Error('上次录制仍在保存。')
     const notify=(op,extra)=>chrome.runtime.sendMessage({target:'recording',token,op,...extra})
     const constraints={mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:streamId}}
     const stream=await navigator.mediaDevices.getUserMedia({audio:constraints,video:constraints})
     try {
-      const engine=await createRecorder(stream,notify)
+      const max=[24,30,60].includes(fps)?fps:30
+      await stream.getVideoTracks()[0].applyConstraints({frameRate:{max}})
+      const engine=await createRecorder(stream,notify,sound!==false)
       job={token,engine}
       engine.done.then(outcome=>{if(job?.token===token && !outcome) job=null})
       engine.start()

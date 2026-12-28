@@ -44,6 +44,7 @@ async function run(){
     const atVideo=async index=>{
       const box=await page.locator('video').nth(index).boundingBox()
       const pos={x:box.x+box.width-26,y:box.y+26}
+      await page.mouse.move(pos.x,pos.y)
       await page.waitForFunction(({x,y})=>document.elementFromPoint(x,y)?.hasAttribute('data-streamsnap'),pos)
       return pos
     }
@@ -99,11 +100,17 @@ async function run(){
     await set(tracks)
     await notify()
     await count(1)
-    const opened=ctx.waitForEvent('page')
+    const viewCount=()=>worker.evaluate(async()=>(await chrome.tabs.query({})).length)
+    const initial=await viewCount()
     await click(0)
-    const merge=await opened
-    await merge.getByText(/有声 MP4 已保存/).waitFor({timeout:15000})
-    await merge.close()
+    let mux
+    for(let i=0;i<100;i++){
+      mux=await worker.evaluate(async()=>(await chrome.storage.session.get('mux')).mux)
+      if(mux && !mux.active) break
+      await page.waitForTimeout(150)
+    }
+    assert.equal(mux?.phase,'complete',JSON.stringify(mux))
+    assert.equal(await viewCount(),initial)
     console.log('Blob player matched video and audio and saved MP4')
     await set([...tracks,{...tracks[0],url:origin+'/98765432-1-800.m4s'}])
     await notify()

@@ -64,6 +64,16 @@ function updateControls(previous) {
 }
 
 export async function initLanguage() {
+  if(document.body.classList.contains('studio')) {
+    const media=matchMedia('(prefers-color-scheme: dark)')
+    const theme=async()=>{
+      const {ui}=await chrome.storage.local.get('ui')
+      document.documentElement.dataset.theme=ui?.theme==='dark' || (ui?.theme!=='light' && media.matches)?'dark':'light'
+    }
+    media.onchange=theme
+    chrome.storage.local.onChanged.addListener(changes=>{if(changes.ui) theme()})
+    await theme()
+  }
   const menu=document.querySelector('#language')
   const bindings=[]
   staticLabels(document,bindings)

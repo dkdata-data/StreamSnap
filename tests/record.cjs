@@ -45,6 +45,10 @@ async function run(){
     p.on('pageerror',e=>console.error(e.message))
     await p.goto(base+'popup.html')
     await p.click('#record')
+    if(process.env.TEST_SILENT==='1') {
+      await p.uncheck('#recordSound')
+      await p.selectOption('#fps',{label:'24 FPS'})
+    }
     await p.locator('body').screenshot({path:path.join(__dirname,'fixtures/record-view.png')})
     await source.bringToFront()
     const click=()=>p.locator('#captureAction').evaluate(btn=>btn.click())
@@ -65,6 +69,21 @@ async function run(){
     await phase('paused')
     await source.locator('video').evaluate(v=>v.play())
     await phase('recording')
+    // A background merge must not close the recorder's shared document.
+    await p.evaluate(async id=>{
+      const tab=await chrome.tabs.get(id)
+      const item={name:'sample.mp4',url:tab.url+'sample.mp4',host:'127.0.0.1',format:'mp4',kind:'video',bili:true,frameId:0}
+      await chrome.storage.session.set({['tab:'+id]:{items:[item]}})
+      const reply=await chrome.runtime.sendMessage({target:'mux',op:'start',task:{item,sourceId:id,title:'concurrent'}})
+      if(!reply?.ok) throw Error(reply?.error)
+    },id)
+    await p.waitForFunction(async()=>{
+      const {mux}=await chrome.storage.session.get('mux')
+      if(mux?.phase==='error') throw Error(mux.error)
+      return mux?.phase==='complete'
+    })
+    assert.equal((await read()).phase,'recording')
+    console.log('Recording survived concurrent background merge')
     await p.close()
     await new Promise(r=>setTimeout(r,2200))
     await source.locator('video').evaluate(v=>{v.loop=false;v.currentTime=v.duration-.3})
@@ -79,6 +98,12 @@ async function run(){
       timestamps.set(p.stream_index,Number(p.dts_time))
     }
     console.log('final tracks',meta.streams.map(s=>[s.codec_name,s.duration]))
+    if(process.env.TEST_SILENT==='1') {
+      assert.equal(meta.streams.length,1)
+      assert.equal(meta.streams[0].codec_name,'h264')
+      console.log('Silent recording verified')
+      return
+    }
     assert.equal(meta.streams.length,2)
     const raw=execFileSync('ffmpeg',['-v','error','-i',file,'-map','0:a:0','-f','s16le','-'],{maxBuffer:5000000})
     assert.ok(raw.some(byte=>byte!==0),'audio track contains actual sound')

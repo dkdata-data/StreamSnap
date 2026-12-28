@@ -11,8 +11,10 @@ async function main(){
   const origin='https://www.bilibili.com'
   const cdn='https://sample.mcdn.bilivideo.cn:8082'
   const audio=fixture('audio'),video=fixture('video')
-  let deny=true,seen=0,oldAfterRefresh=0,badOrigin=0,rangeWarnings=0
+  let waitMs=0, deny=true,seen=0,oldAfterRefresh=0,badOrigin=0,rangeWarnings=0
   try {
+    const unexpected=[]
+    ctx.on('weberror',event=>unexpected.push(event.error().message))
     ctx.setDefaultTimeout(9000)
     await ctx.route(/^https?:\/\//,async route=>{
       const req=route.request(),url=new URL(req.url())
@@ -26,6 +28,7 @@ async function main(){
       const headers={'access-control-allow-origin':origin,'cache-control':'no-store',
         'access-control-expose-headers':'Content-Range, Content-Length'}
       if(deny || url.search==='?old') return route.fulfill({status:403,headers,body:''})
+      if(waitMs) await new Promise(r=>setTimeout(r,waitMs))
       const isAudio=url.pathname.endsWith('-300.m4s')
       const buf=isAudio?audio:video
       const start=isAudio?Number(h.range?.match(/^bytes=(\d+)-/)?.[1]||0):0
@@ -85,12 +88,70 @@ async function main(){
     await popup.locator('article .preview').first().click()
     await popup.locator('#join:enabled').waitFor()
     assert.ok(seen>=before+2)
+    // Enqueue from a real popup, close it while the tracks are still being
+    // probed, then verify the same document supplied both streams.
+    const tabIds=()=>worker.evaluate(async()=>(await chrome.tabs.query({})).map(t=>t.id))
+    const initial=await tabIds()
+    deny=true
+    await popup.click('#join')
+    await popup.locator('#muxStatus').getByText(/HTTP 403/).waitFor()
+    assert.equal((await worker.evaluate(()=>chrome.downloads.search({}))).length,0)
+    deny=false
+    waitMs=450
+    await popup.click('#retryMux')
+    await popup.locator('#cancelMux').waitFor()
+    await popup.click('#cancelMux')
+    await popup.locator('#muxStatus').getByText(/操作已取消/).waitFor()
+    assert.equal((await worker.evaluate(()=>chrome.downloads.search({}))).length,0)
+    const cancelled=async()=>{
+      const state=await worker.evaluate(async()=>{
+        const {mux,muxRetry}=await chrome.storage.session.get(['mux','muxRetry'])
+        const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('streamsnap-mux').catch(()=>null)
+        const files=[]
+        if(dir) for await(const key of dir.keys()) files.push(key)
+        return [mux.phase,mux.active,!!mux.error,!!muxRetry,files.length,(await chrome.downloads.search({})).length]
+      })
+      assert.deepEqual(state,['cancelled',false,false,false,0,0])
+      assert.equal(await popup.isVisible('#retryMux'),false)
+      await popup.click('#minimize')
+      await popup.locator('#muxSummary').waitFor({state:'hidden'})
+    }
+    await cancelled()
+    waitMs=180
+    await popup.click('#join')
+    await popup.locator('#muxStatus').getByText(/正在合并音画/).waitFor()
+    await popup.click('#cancelMux')
+    await popup.locator('#muxStatus').getByText(/操作已取消/).waitFor()
+    await cancelled()
+    assert.deepEqual(unexpected,[])
+    console.log('Cancelled during matching and merging, no errors, downloads or temporary files')
+    await popup.click('#join')
+    await popup.locator('#mux[open]').waitFor()
     await popup.close()
+    assert.equal(await worker.evaluate(async()=>(await chrome.storage.session.get('mux')).mux.active),true)
+    let mux
+    for(let i=0;i<120;i++){
+      mux=await worker.evaluate(async()=>(await chrome.storage.session.get('mux')).mux)
+      if(mux && !mux.active) break
+      await page.waitForTimeout(100)
+    }
+    assert.equal(mux?.phase,'complete',JSON.stringify(mux))
+    const final=await tabIds()
+    assert.ok(!final.some(tab=>!initial.includes(tab)))
+    assert.ok(final.includes(id))
+    assert.equal(await worker.evaluate(async()=>(await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length),0)
+    assert.equal(badOrigin,0)
+    assert.equal(mux.audio,'AAC')
+    const [output]=await worker.evaluate(id=>chrome.downloads.search({id}),mux.downloadId)
+    const decoded=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',output.filename]))
+    assert.deepEqual(decoded.streams.map(t=>t.codec_name),['h264','aac'])
+    console.log('Popup closed during offscreen merge, original document relay and downloaded tracks verified.')
     console.log('Popup detected both tracks without sequential cache warning')
+    waitMs=0
     const merge=await open('mixed',fresh,true)
     try {await merge.getByText(/有声 MP4 已保存/).waitFor({timeout:18000})}
     catch(e){console.log('mixed',await merge.innerText('#status'));throw e}
-    const [saved]=await worker.evaluate(()=>chrome.downloads.search({}))
+    const [saved]=await worker.evaluate(id=>chrome.downloads.search({}).then(ds=>ds.filter(d=>d.id!==id)),mux.downloadId)
     assert.equal(saved.state,'complete')
     const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',saved.filename]))
     assert.deepEqual(probe.streams.map(t=>t.codec_name),['h264','aac'])

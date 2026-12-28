@@ -5,11 +5,14 @@ export function recorderOptions(supports) {
   return {mimeType,videoBitsPerSecond:6000000,audioBitsPerSecond:160000}
 }
 
-export async function createRecorder(stream,notify) {
+export async function createRecorder(stream,notify,sound=true) {
   if(!stream.getVideoTracks().length || !stream.getAudioTracks().length) throw Error('没有同时获得标签页画面和音频。')
   const options=recorderOptions(type=>MediaRecorder.isTypeSupported(type))
   const ext=options.mimeType.startsWith('video/mp4')?'mp4':'webm'
-  const recorder=new MediaRecorder(stream,options)
+  // Keep playing the source tab's sound even when saving a silent recording.
+  const output=sound?stream:new MediaStream(stream.getVideoTracks())
+  if(!sound) options.mimeType=options.mimeType.split(',')[0]
+  const recorder=new MediaRecorder(output,options)
   const audio=new AudioContext()
   const root=await navigator.storage.getDirectory()
   const dir=await root.getDirectoryHandle('streamsnap-recordings',{create:true})

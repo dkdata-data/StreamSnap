@@ -1,3 +1,4 @@
+import {startMux} from './mux-service.js'
 import {detect} from './media.js'
 import {handleRecording,updateBadge} from './recording.js'
 import {videoRequest} from './video-action.js'
@@ -16,7 +17,16 @@ const session = chrome.storage.session
 const queue = new Map()
 const notify=id=>chrome.tabs.sendMessage(id,{target:'video-buttons'}).catch(()=>{})
 // Keep the button out of recordings, including when the popup is closed.
-session.onChanged.addListener(({capture})=>{
+session.onChanged.addListener(({capture,mux})=>{
+  const job=mux?.newValue
+  if(job?.observedId) {
+    // Only report the status to the matching player. Never expose titles,
+    // track addresses, or details from another tab to the content script.
+    chrome.tabs.sendMessage(job.sourceId,{
+      target:'mux-indicator',id:job.observedId,phase:job.phase,percent:job.percent,
+      label:job.phase==='cancelled'?t('操作已取消。'):job.phase==='cancelling'?t('正在取消…'):job.phase==='error'?t('合并未完成'):job.phase==='complete'?t('已保存 MP4'):t('已开始后台合并')
+    },{frameId:job.frameId??0}).catch(()=>{})
+  }
   if(!capture || capture.oldValue?.phase===capture.newValue?.phase) return
   for(const id of new Set([capture.oldValue?.tabId,capture.newValue?.tabId])) {
     if(Number.isInteger(id)) notify(id)
@@ -86,7 +96,7 @@ chrome.webRequest.onBeforeRequest.addListener(d=>{
 chrome.tabs.onRemoved.addListener(id=>update(id,()=>null))
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(message.target==='video-action') {
-    languageReady.then(()=>videoRequest(message,sender)).then(reply,()=>reply({error:t('操作失败，请刷新后再试')}))
+    languageReady.then(()=>videoRequest(message,sender,startMux)).then(reply,()=>reply({error:t('操作失败，请刷新后再试')}))
     return true
   }
   if(message.target==='recording') return handleRecording(message,sender,reply)

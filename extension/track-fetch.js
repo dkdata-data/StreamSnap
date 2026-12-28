@@ -6,7 +6,10 @@ const pageError='原播放页无法读取该轨道。请保持原页打开，刷
 // signatures, read cookies or copy authentication headers.
 function requestFromPage(item,range,signal) {
   signal.throwIfAborted()
-  const port=chrome.tabs.connect(item.sourceTab,{name:'streamsnap-track',documentId:item.documentId})
+  const port=chrome.tabs
+    ?chrome.tabs.connect(item.sourceTab,{name:'streamsnap-track',documentId:item.documentId})
+    :chrome.runtime.connect({name:'mux-track'})
+  if(!chrome.tabs) port.postMessage({tabId:item.sourceTab,documentId:item.documentId})
   let pending,closed=false,timer
   function finish(error) {
     if(closed) return

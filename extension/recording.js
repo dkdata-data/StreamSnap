@@ -1,11 +1,10 @@
 import {filename} from './media.js'
 import {t} from './i18n.js'
 const session=chrome.storage.session
-const offscreenURL=chrome.runtime.getURL('recorder.html')
+import {offscreenURL,exists,ensureDocument,releaseDocument} from './offscreen.js'
 const popupURL=chrome.runtime.getURL('popup.html')
 const active=c=>!!c && ['starting','recording','paused','saving'].includes(c.phase)
 let starting=false
-let closing=null
 async function read() {return (await session.get('capture')).capture}
 export async function updateBadge(tabId) {
   const key='tab:'+tabId
@@ -22,15 +21,7 @@ async function write(c) {
   await session.set({capture:c})
   await updateBadge(c.tabId)
 }
-async function exists() {
-  return (await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT'],documentUrls:[offscreenURL]})).length>0
-}
-async function closeRecorder() {
-  if(!closing) closing=(async()=>{
-    if(await exists()) await chrome.offscreen.closeDocument()
-  })().catch(()=>{}).finally(()=>{closing=null})
-  return closing
-}
+const closeRecorder=()=>releaseDocument('capture')
 function send(c,op,extra={}) {
   return chrome.runtime.sendMessage({target:'recorder',token:c.token,op,...extra})
 }
@@ -78,27 +69,24 @@ async function fail(c,message) {
   await closeRecorder()
   await write({...c,phase:'error',message})
 }
-async function start({tabId,autoEnd}) {
+async function start({tabId,autoEnd,fps,sound}) {
   if(starting) throw Error('已有录制正在启动。')
   starting=true
   let c
   try {
     const previous=await read()
     if(active(previous) && await exists()) throw Error('请先停止当前录制。')
-    if(closing) await closing
     const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true})
     if(!tab || tab.id!==tabId || !/^https?:/.test(tab.url||'')) throw Error('请在要录制的网页重新打开扩展。')
     c={token:crypto.randomUUID(),tabId,phase:'starting',title:tab.title||t('流闪'),elapsed:0}
     await write(c)
     const [check]=await chrome.scripting.executeScript({target:{tabId},func:watchPlayingVideo,args:[c.token,autoEnd]})
     if(!check || check.result) throw Error(check?.result||'无法确认播放状态。')
-    if(!await exists()) await chrome.offscreen.createDocument({
-      url:'recorder.html',reasons:['USER_MEDIA','BLOBS'],justification:'按用户操作录制当前标签页的画面和音频，并在本机保存文件。'
-    })
+    await ensureDocument()
     const streamId=await chrome.tabCapture.getMediaStreamId({targetTabId:tabId})
     const latest=await read()
     if(latest.phase!=='starting' || latest.token!==c.token) throw Error('播放页面发生变化，已取消。')
-    const result=await Promise.race([send(c,'start',{streamId}),new Promise((_,reject)=>setTimeout(()=>reject(Error('录制启动超时，请检查标签页权限。')),12000))])
+    const result=await Promise.race([send(c,'start',{streamId,fps,sound}),new Promise((_,reject)=>setTimeout(()=>reject(Error('录制启动超时，请检查标签页权限。')),12000))])
     if(!result?.ok) throw Error(result?.error||'无法开始录制。')
   } catch(e) {
     const message=/[\u4e00-\u9fff]/.test(e.message)?e.message:'浏览器没有提供标签页录制权限。请在播放页面点击流闪图标后重试。'

@@ -16,7 +16,7 @@ module.exports = async function launch(language='zh-CN') {
     async function cleanup() {
       try {
         for(const tab of ctx.pages().reverse()) {
-          if(tab!==initial && !tab.isClosed()) {
+          if(tab!==initial && !tab.isClosed() && !tab.url().endsWith('/recorder.html')) {
             // Edge can stall on a single tab after a download. Always
             // proceed to close the temporary browser context in that case.
             await Promise.race([tab.close().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2500).unref())])

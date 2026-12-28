@@ -85,6 +85,10 @@ export function matchingCapture(original,items) {
       original.name===t.name && (!original.size || !t.size || original.size===t.size))))
 }
 export async function mergePage(item,sourceId,title,audioItem=null,inline=null) {
+  if(item) {
+    window.dispatchEvent(new CustomEvent('streamsnap-merge',{detail:{item,sourceId,title,audioItem,inline}}))
+    return
+  }
   const id=crypto.randomUUID()
   const key='merge:'+id
   await chrome.storage.session.set({[key]:{item,sourceId,title,audioItem,inline}})

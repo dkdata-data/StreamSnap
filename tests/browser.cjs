@@ -50,6 +50,7 @@ async function run(){
     await popup.addInitScript(tabId=>{
       if (location.protocol==='chrome-extension:') chrome.tabs.query=async()=>[await chrome.tabs.get(tabId)]
     },id)
+    await popup.setViewportSize({width:460,height:596})
     await popup.goto(base+'popup.html')
     await popup.locator('article').first().waitFor()
     await popup.click('#pageQuality')
@@ -227,16 +228,19 @@ async function run(){
     assert.equal(await bigPair.isEnabled('#join'),true)
     await bigPair.close()
     console.log('paired autoplay, pause, seek, speed, mute/restore and studio passed')
-    const opening=ctx.waitForEvent('page')
+    const viewCount=()=>worker.evaluate(async()=>(await chrome.tabs.query({})).length)
+    const beforePages=await viewCount()
     await popup.click('#viewer #join')
-    const pair=await opening
+    const completed=async()=>{
+      try {await popup.locator('#muxStatus').getByText(/有声 MP4 已保存/).waitFor({timeout:10000})}
+      catch(e){console.log(await popup.innerText('#mux'));throw e}
+      assert.equal(await viewCount(),beforePages)
+    }
+    await completed()
+    await popup.locator('body').screenshot({path:path.join(dir,'merge.png')})
+    await popup.click('#minimize')
     await popup.click('#close')
     assert.equal(await popup.locator('.pair audio').count(),0)
-    try {
-      await pair.getByText(/有声 MP4 已保存/).waitFor({timeout:12000})
-    } catch(e) {console.log(await pair.locator('body').innerText());throw e}
-    console.log('merged',await pair.innerText('#status'))
-    await pair.locator('main').screenshot({path:path.join(dir,'merge.png')})
     const saved=await worker.evaluate(()=>chrome.downloads.search({urlRegex:'^blob:chrome-extension://',orderBy:['-startTime']}))
     console.log('browser MP4',saved.map(d=>[d.state,d.bytesReceived,path.basename(d.filename)]))
     assert.equal(saved[0].state,'complete')
@@ -246,7 +250,6 @@ async function run(){
       assert.deepEqual(probe.streams.map(t=>t.codec_name),['h264','aac'])
       console.log('browser download decoded as H.264 + AAC')
     }
-    await pair.close()
     const localOpening=ctx.waitForEvent('page')
     await popup.click('#local')
     const localPage=await localOpening
@@ -272,34 +275,22 @@ async function run(){
     await popup.click('#expand')
     const studioChoice=await expandChoice
     await studioChoice.waitForFunction(bothPlaying)
-    const saveChoice=ctx.waitForEvent('page')
     await studioChoice.click('#join')
-    const chosen=await saveChoice
-    await chosen.getByText(/有声 MP4 已保存/).waitFor({timeout:12000})
-    assert.match(await chosen.innerText('#sound option:checked'),/^audio-only\.m4s/)
-    assert.equal(await chosen.locator('#sound option').count(),2)
-    await chosen.close()
+    await studioChoice.locator('#muxStatus').getByText(/有声 MP4 已保存/).waitFor({timeout:12000})
+    assert.equal(await worker.evaluate(async()=>(await chrome.storage.session.get('mux')).mux.audioName),'audio-only.m4s')
+    await studioChoice.click('#minimize')
     await studioChoice.close()
     unavailable='/audio-only.m4s'
-    const expiredOpening=ctx.waitForEvent('page')
     await popup.click('#join')
-    const expired=await expiredOpening
-    await expired.getByText(/预览音轨不可用/).waitFor()
-    assert.equal(await expired.isDisabled('#start'),true)
-    await expired.close()
+    await popup.locator('#muxStatus').getByText(/HTTP 403|无法读取|拒绝访问/).waitFor()
+    assert.equal(await popup.isVisible('#retryMux'),true)
+    await popup.click('#minimize')
     unavailable=''
     console.log('selected audio preserved, expired choice did not trigger substitution')
     await popup.click('#close')
-    const manualOpening=ctx.waitForEvent('page')
     await popup.locator('article').filter({hasText:'frag-video-only'}).locator('.save').click()
-    const manual=await manualOpening
-    try {await manual.getByText(/请从列表中选择/).waitFor({timeout:12000})}
-    catch(e){console.log(await manual.innerText('body'));throw e}
-    assert.equal(await manual.isEnabled('#start'),false)
-    assert.equal(await manual.locator('#sound option').count(),3)
-    await manual.selectOption('#sound','1')
-    assert.equal(await manual.isEnabled('#start'),true)
-    await manual.close()
+    await popup.locator('#muxStatus').getByText(/未能唯一匹配/).waitFor()
+    await popup.click('#minimize')
     console.log('ambiguous audio requires selection passed')
     const reps=[100,200,300].map(i=>({...tracks[0],url:origin+'/12345678-1-'+i+'.m4s',name:'12345678-1-'+i+'.m4s'}))
     await worker.evaluate(({key,items})=>chrome.storage.session.set({[key]:{items,paused:false}}),{key,items:reps})
@@ -309,12 +300,10 @@ async function run(){
     await popup.waitForFunction(()=>document.querySelector('video')?.videoWidth===320)
     await popup.waitForFunction(bothPlaying)
     await popup.locator('body').screenshot({path:path.join(dir,'quality-paired.png')})
-    const switchOpening=ctx.waitForEvent('page')
     await popup.click('#join')
-    const switched=await switchOpening
-    await switched.getByText(/有声 MP4 已保存/).waitFor({timeout:12000})
-    assert.match(await switched.innerText('#pictureInfo'),/^320 × 180/)
-    await switched.close()
+    await completed()
+    assert.match(await popup.innerText('#muxTracks'),/^320 × 180/)
+    await popup.click('#minimize')
     await popup.click('#close')
     console.log('switched Bilibili-style paired video from 360p to 180p with audio')
     await popup.click('#pause')

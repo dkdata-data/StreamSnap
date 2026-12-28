@@ -54,6 +54,10 @@ async function describe(track,kind) {
 export async function probe(item,signal) {
   signal.throwIfAborted()
   const input=inputFor(item,signal)
+  // Dispose the reader synchronously on cancel. A pending prefetch can
+  // otherwise reject after its last consumer has already read its slice.
+  const dispose=()=>input.dispose()
+  signal.addEventListener('abort',dispose,{once:true})
   try {
     const v=await input.getPrimaryVideoTrack()
     const a=await input.getPrimaryAudioTrack()
@@ -61,7 +65,13 @@ export async function probe(item,signal) {
     const video=await describe(v,'video')
     const audio=await describe(a,'audio')
     return {item,video,audio,duration:(video||audio).duration}
-  } finally { input.dispose() }
+  } catch(e) {
+    signal.throwIfAborted()
+    throw e
+  } finally {
+    signal.removeEventListener('abort',dispose)
+    dispose()
+  }
 }
 
 // Interleave packets in decode order. Only containers change, no encoding step.
@@ -69,6 +79,11 @@ export async function combine(picture,sound,writer,signal,progress) {
   signal.throwIfAborted()
   const vi=inputFor(picture.item,signal)
   let ai,output,finished=false
+  const dispose=()=>{
+    vi.dispose()
+    if(ai && ai!==vi) ai.dispose()
+  }
+  signal.addEventListener('abort',dispose,{once:true})
   try {
     ai=picture===sound?vi:inputFor(sound.item,signal)
     const v=await vi.getPrimaryVideoTrack()
@@ -117,9 +132,12 @@ export async function combine(picture,sound,writer,signal,progress) {
     await output.finalize()
     finished=true
     progress(1)
+  } catch(e) {
+    signal.throwIfAborted()
+    throw e
   } finally {
+    signal.removeEventListener('abort',dispose)
+    dispose()
     if(output && !finished) await output.cancel().catch(()=>{})
-    vi.dispose()
-    if(ai && ai!==vi) ai.dispose()
   }
 }

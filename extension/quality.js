@@ -101,22 +101,20 @@ export async function runOnTab(tabId,request) {
 
 export function qualityMenu(tabId) {
   const trigger=document.querySelector('#pageQuality')
-  const box=document.querySelector('#pageMenu')
   const message=document.querySelector('#pageMessage')
   const list=document.querySelector('#pageOptions')
-  function hide(){box.hidden=true;trigger.setAttribute('aria-expanded','false')}
-  document.addEventListener('click',e=>{if(!e.composedPath().includes(box) && !trigger.contains(e.target))hide()})
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()})
-  trigger.onclick=async()=>{
-    if(!box.hidden) return hide()
-    box.hidden=false
-    trigger.setAttribute('aria-expanded','true')
+  const label=trigger.querySelector('span')
+  const updateSize=size=>{label.textContent=size?size.split(' × ').pop()+'P':'—'}
+  const inspect=()=>runOnTab(tabId,{action:'inspect'}).then(r=>updateSize(r.size)).catch(()=>updateSize(''))
+  inspect()
+  trigger.addEventListener('expand',async()=>{
     list.replaceChildren()
     message.textContent=t('正在读取原网页的画质菜单…')
     try{
       const {size,options}=await runOnTab(tabId,{action:'list'})
+      updateSize(size)
       const now=size?t('当前画面 ')+size+t('。'):''
-      message.textContent=now+(options.length?t('选择原网页播放器的画质。'):t('未识别到可切换选项，请在原播放器的设置中调整。'))
+      message.textContent=options.length?'':now+t('未识别到可切换选项，请在原播放器的设置中调整。')
       for(const o of options){
         const button=document.createElement('button')
         button.classList.toggle('current',o.checked)
@@ -127,11 +125,12 @@ export function qualityMenu(tabId) {
           message.textContent=t('正在切换网页画质…')
           try {
             const result=await runOnTab(tabId,{action:'pick',label:o.label})
+            if(result.applied) setTimeout(inspect,800)
             message.textContent=result.applied?t('已选择 ')+o.label+t('，实际画质以网页播放器为准。'):t('选项发生变化，请重新打开画质菜单。')
           } catch {message.textContent=t('切换失败，请回到原网页调整。')}
         }
         list.append(button)
       }
     }catch{message.textContent=t('无法访问播放器，请在普通视频网页打开插件并检查站点权限。')}
-  }
+  })
 }
